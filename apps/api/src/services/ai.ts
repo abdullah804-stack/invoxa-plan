@@ -56,6 +56,18 @@ const REFINE_SCHEMA = {
   required: ['text'],
 } as const;
 
+/** The refine reply as an example, for providers that cannot take a schema. */
+const REFINE_SHAPE = '{"text":"the rewritten text"}';
+
+/** The draft reply as an example, for providers that cannot take a schema. */
+const DRAFT_SHAPE = JSON.stringify({
+  clientName: '',
+  items: [{ description: 'Line description', quantity: 1, unitPrice: 0, unit: 'hour' }],
+  discountPercent: 0,
+  taxPercent: 0,
+  notes: '',
+});
+
 export type RefineTone = 'shorter' | 'friendlier' | 'formal' | 'clearer';
 
 const RESPONSE_SCHEMA = {
@@ -166,6 +178,25 @@ function thinkingConfig(model: string): Record<string, unknown> {
   return /^gemini-(3|2\.5)/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {};
 }
 
+/**
+ * A model that cannot be given a response schema still invents key names, so a
+ * reply with `lines` or `unit_price` is read as the same field instead of being
+ * thrown away. First name wins.
+ */
+function pick(record: Record<string, unknown>, keys: readonly string[]): unknown {
+  for (const key of keys) {
+    const value = record[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
+
+const DRAFT_ITEM_KEYS = ['items', 'lines', 'lineItems', 'line_items'] as const;
+const DRAFT_PRICE_KEYS = ['unitPrice', 'unit_price', 'price', 'amount'] as const;
+const DRAFT_QUANTITY_KEYS = ['quantity', 'qty'] as const;
+const DRAFT_DISCOUNT_KEYS = ['discountPercent', 'discount_percent'] as const;
+const DRAFT_TAX_KEYS = ['taxPercent', 'tax_percent'] as const;
+
 /** Old or fenced replies still parse: only the outer JSON object is read. */
 export function parseAiDraft(
   reply: string,
@@ -182,21 +213,24 @@ export function parseAiDraft(
   } catch {
     return null;
   }
-  if (!isRecord(raw) || !Array.isArray(raw['items'])) return null;
+  if (!isRecord(raw)) return null;
 
-  const items = raw['items'].slice(0, MAX_ITEMS).flatMap((entry) => {
+  const listed = pick(raw, DRAFT_ITEM_KEYS);
+  if (!Array.isArray(listed)) return null;
+
+  const items = listed.slice(0, MAX_ITEMS).flatMap((entry) => {
     if (!isRecord(entry)) return [];
-    const description =
-      typeof entry['description'] === 'string' ? entry['description'].trim().slice(0, 500) : '';
+    const named = pick(entry, ['description', 'text']);
+    const description = typeof named === 'string' ? named.trim().slice(0, 500) : '';
     if (!description) return [];
 
-    const quantityRaw = Number(entry['quantity']);
+    const quantityRaw = Number(pick(entry, DRAFT_QUANTITY_KEYS));
     const quantity =
       Number.isFinite(quantityRaw) && quantityRaw > 0
         ? Math.min(100000, Math.round(quantityRaw * 1000) / 1000)
         : 1;
 
-    const priceRaw = Number(entry['unitPrice']);
+    const priceRaw = Number(pick(entry, DRAFT_PRICE_KEYS));
     let unitPrice = 0;
     if (Number.isFinite(priceRaw) && priceRaw > 0) {
       try {
@@ -216,11 +250,12 @@ export function parseAiDraft(
 
   if (items.length === 0) return null;
 
-  const discountBp = percentOrNull(raw['discountPercent']);
-  const taxBp = percentOrNull(raw['taxPercent']);
+  const discountBp = percentOrNull(pick(raw, DRAFT_DISCOUNT_KEYS));
+  const taxBp = percentOrNull(pick(raw, DRAFT_TAX_KEYS));
+  const namedClient = pick(raw, ['clientName', 'client_name']);
   const clientName =
-    typeof raw['clientName'] === 'string' && raw['clientName'].trim()
-      ? raw['clientName'].trim().slice(0, 200)
+    typeof namedClient === 'string' && namedClient.trim()
+      ? namedClient.trim().slice(0, 200)
       : undefined;
   const notes =
     typeof raw['notes'] === 'string' && raw['notes'].trim()
@@ -231,8 +266,8 @@ export function parseAiDraft(
     currency,
     items,
     ...(clientName ? { clientName } : {}),
-    ...(discountBp !== null ? { discount: { type: 'percent' as const, valueBp: discountBp } } : {}),
-    ...(taxBp !== null ? { taxRateBp: taxBp, taxMode: fallbackTaxMode } : {}),
+    ...(discountBp ? { discount: { type: 'percent' as const, valueBp: discountBp } } : {}),
+    ...(taxBp ? { taxRateBp: taxBp, taxMode: fallbackTaxMode } : {}),
     ...(notes ? { notes } : {}),
   };
 
@@ -354,6 +389,8 @@ interface OpenAiCompatibleRequest {
   model: string;
   system: string;
   user: string;
+  /** The exact JSON skeleton, because `json_object` mode does not enforce one. */
+  shape: string;
   maxOutputTokens: number;
   temperature: number;
 }
@@ -378,7 +415,10 @@ async function requestOpenAiCompatibleText(input: OpenAiCompatibleRequest): Prom
       body: JSON.stringify({
         model: input.model.trim(),
         messages: [
-          { role: 'system', content: `${input.system}\nReply with JSON only.` },
+          {
+            role: 'system',
+            content: `${input.system}\nReply with one JSON object in exactly this shape, using these key names:\n${input.shape}`,
+          },
           { role: 'user', content: input.user },
         ],
         response_format: { type: 'json_object' },
@@ -415,8 +455,9 @@ async function requestOpenAiCompatibleText(input: OpenAiCompatibleRequest): Prom
 interface TextCall {
   system: string;
   user: string;
-  /** Gemini gets a real response schema; the others are told to reply in JSON. */
+  /** Gemini gets a real response schema; the others are shown the same shape. */
   schema: object;
+  shape: string;
   maxOutputTokens: number;
   temperature: number;
 }
@@ -441,6 +482,7 @@ async function callTextModel(model: AiModel, input: TextCall): Promise<string> {
     model: model.model,
     system: input.system,
     user: input.user,
+    shape: input.shape,
     maxOutputTokens: input.maxOutputTokens,
     temperature: input.temperature,
   });
@@ -636,6 +678,7 @@ export async function requestAiRefine(input: RefineRequest): Promise<{ text: str
       system: instruction,
       user: 'Rewrite this text.',
       schema: REFINE_SCHEMA,
+      shape: REFINE_SHAPE,
       maxOutputTokens: 800,
       temperature: 0.4,
     });
@@ -658,6 +701,7 @@ export async function requestAiDraft(input: DraftRequest): Promise<AiDraftSugges
       system,
       user,
       schema: RESPONSE_SCHEMA,
+      shape: DRAFT_SHAPE,
       maxOutputTokens: 2048,
       temperature: 0.2,
     });

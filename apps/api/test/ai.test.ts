@@ -290,6 +290,57 @@ describe('AI drafting', () => {
     }
   });
 
+  it('reads a reply that names its fields differently', async () => {
+    // Groq answered with "lines" and "unit_price" instead of the requested
+    // keys, and a correct draft was thrown away. The keys are now aliases.
+    const groq = await makeApp({
+      aiProvider: 'groq',
+      groqApiKey: 'test-groq-key',
+      aiDailyLimit: 5,
+    });
+    try {
+      const account = await registerAccount(groq.request, { businessName: 'Alias Ltd' });
+      const content = JSON.stringify({
+        lines: [
+          { description: 'Logo design', unit_price: 800 },
+          { description: 'Hosting', qty: 12, price: 120 },
+        ],
+        tax_percent: 10,
+      });
+      const mock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await groq
+        .request()
+        .post('/api/v1/ai/draft')
+        .set(headersFor(account))
+        .send({ prompt: 'Logo 800, hosting 120 a month, 10% tax' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.draft.items).toHaveLength(2);
+      expect(response.body.draft.items[0].unitPrice).toBe(80000);
+      expect(response.body.draft.items[1].quantity).toBe(12);
+      expect(response.body.draft.taxRateBp).toBe(1000);
+
+      const body = JSON.parse(
+        String((mock.mock.calls[0] as unknown as [string, RequestInit])[1].body),
+      ) as {
+        messages: { role: string; content: string }[];
+      };
+      // The exact key names are spelled out for providers without a schema.
+      expect(body.messages[0]?.content).toContain('"items"');
+      expect(body.messages[0]?.content).toContain('"unitPrice"');
+    } finally {
+      await groq.app.close();
+    }
+  });
+
   it('falls back to the next provider when the free tier runs out', async () => {
     const both = await makeApp({
       geminiApiKey: 'test-gemini-key',

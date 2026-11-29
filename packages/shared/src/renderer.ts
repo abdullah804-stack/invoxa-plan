@@ -432,7 +432,12 @@ export function renderInvoiceHtml(input: RenderInvoiceInput): string {
     color: var(--brand);
     font-weight: 700;
   }
-  .doc-number { font-family: ${fonts.heading}; font-size: 19pt; font-weight: 700; }
+  .doc-number {
+    font-family: ${fonts.heading};
+    font-size: 19pt;
+    font-weight: 700;
+    white-space: nowrap;
+  }
   .stamp {
     display: inline-block;
     margin-top: 2mm;
@@ -493,8 +498,19 @@ export function renderInvoiceHtml(input: RenderInvoiceInput): string {
   .qr { display: flex; align-items: center; gap: 3mm; }
   .qr svg { width: 22mm; height: 22mm; }
   .qr-label { font-size: 8pt; color: #5C6B63; max-width: 30mm; }
-  .payments { display: flex; flex-direction: column; gap: 1mm; }
-  .payment { display: flex; justify-content: space-between; gap: 4mm; font-size: 9pt; color: #3E4B44; }
+  .payments { display: flex; flex-direction: column; gap: 1mm; min-width: 0; }
+  .payment {
+    display: flex;
+    justify-content: space-between;
+    gap: 4mm;
+    font-size: 9pt;
+    color: #3E4B44;
+    min-width: 0;
+  }
+  /* A long method and date wrap inside their own column instead of running
+     over the totals beside them. */
+  .payment span { min-width: 0; overflow-wrap: anywhere; }
+  .payment span:last-child { text-align: right; }
   .totals { width: 68mm; align-self: flex-start; }
   .totals table { width: 100%; border-collapse: collapse; }
   .totals th {
@@ -567,9 +583,23 @@ export function renderInvoiceHtml(input: RenderInvoiceInput): string {
     margin: 0 auto;
   }
   .layout-centered .meta-row { justify-content: center; gap: 3mm; }
-  /* The in-app preview fits the screen; print and PDF keep the physical page. */
+  /* The in-app preview fits the screen, so a phone stacks what the printed page
+     puts side by side. Print and PDF keep the physical page. */
   @media screen {
-    .page { width: 100%; min-height: 0; padding: 4mm; }
+    .page { width: 100%; min-height: 0; padding: 4mm; gap: 5mm; }
+    .head { gap: 4mm; flex-wrap: wrap; }
+    .logo { width: 15mm; height: 15mm; }
+    .brand-name { font-size: 13pt; }
+    .brand-contact { font-size: 8.5pt; }
+    .doc-number { font-size: 14pt; }
+    .parties { flex-wrap: wrap; gap: 4mm; }
+    .party { max-width: 100%; }
+    .meta { min-width: 0; width: 100%; }
+    table.lines thead th, table.lines tbody td { padding-left: 1.2mm; padding-right: 1.2mm; }
+    .col-description { width: 40%; }
+    .summary { flex-direction: column; gap: 5mm; }
+    .totals { width: 100%; }
+    footer { flex-wrap: wrap; }
   }
 </style>
 </head>
