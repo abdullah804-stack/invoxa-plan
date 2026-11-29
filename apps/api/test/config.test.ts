@@ -34,6 +34,26 @@ describe('startup configuration', () => {
     expect(() => loadConfig({ JWT_SECRET: VALID_SECRET })).toThrow(/MONGODB_URI/);
   });
 
+  it('picks the first configured text provider and rejects an unknown one', () => {
+    const env = { ...BASE_ENV, JWT_SECRET: VALID_SECRET };
+
+    // Gemini first, because it is the only provider that reads photos and audio.
+    expect(loadConfig({ ...env, GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q' }).aiProvider).toBe(
+      'gemini',
+    );
+    // Without Gemini, the free Groq plan is next, then DeepSeek.
+    expect(loadConfig({ ...env, GROQ_API_KEY: 'q', DEEPSEEK_API_KEY: 'd' }).aiProvider).toBe(
+      'groq',
+    );
+    expect(loadConfig({ ...env, DEEPSEEK_API_KEY: 'd' }).aiProvider).toBe('deepseek');
+    // An explicit AI_PROVIDER always wins.
+    expect(
+      loadConfig({ ...env, GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', AI_PROVIDER: 'groq' })
+        .aiProvider,
+    ).toBe('groq');
+    expect(() => loadConfig({ ...env, AI_PROVIDER: 'openai' })).toThrow(/AI_PROVIDER/);
+  });
+
   it('parses a comma-separated CORS list and rejects a bad port', () => {
     const config = loadConfig({
       ...BASE_ENV,

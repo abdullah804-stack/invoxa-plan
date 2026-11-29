@@ -24,15 +24,19 @@ import { AppError } from '../errors.js';
  * business details, no invoices. Emails and links typed by the user are
  * removed first.
  *
- * Two providers are supported. Gemini handles text, receipt photos and audio;
- * DeepSeek can handle text only (drafting and refining). The model name is
- * configurable because Google retires models: when a configured model is gone
- * (404) the request is retried once with DEFAULT_GEMINI_MODEL, so a stale
- * GEMINI_MODEL cannot take invoicing down.
+ * Gemini reads text, receipt photos and audio; Groq reads text and audio through
+ * Whisper; DeepSeek reads text only. Every call walks an ordered list of
+ * providers, so a free tier running out, a rejected key, a retired model or a
+ * garbled reply costs a retry on the next provider instead of an error to the
+ * user. Model names are configurable because providers retire them: a Gemini 404
+ * is also retried once on DEFAULT_GEMINI_MODEL.
  */
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
+/** Groq exposes OpenAI-compatible chat and speech endpoints. */
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_TRANSCRIBE_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const TIMEOUT_MS = 30_000;
 /** Audio uploads take longer than a text prompt. */
 const AUDIO_TIMEOUT_MS = 90_000;
@@ -41,6 +45,10 @@ const MAX_ITEMS = 20;
 /** The model used when GEMINI_MODEL is unset, or when the configured one is retired. */
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-chat';
+/** Free on Groq's plan; the older Llama models are enterprise-only now. */
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+/** Groq's fast multilingual Whisper model, free on the same plan. */
+export const DEFAULT_GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 
 const REFINE_SCHEMA = {
   type: 'OBJECT',
@@ -74,16 +82,18 @@ const RESPONSE_SCHEMA = {
   required: ['items'],
 } as const;
 
-export type AiProvider = 'gemini' | 'deepseek';
+export type AiProvider = 'gemini' | 'deepseek' | 'groq';
 
-interface ProviderRequest {
-  /** Defaults to Gemini so older call sites keep working. */
-  provider?: AiProvider;
+/** One configured provider, ready to be called. */
+export interface AiModel {
+  provider: AiProvider;
   apiKey: string;
   model: string;
 }
 
-interface DraftRequest extends ProviderRequest {
+interface DraftRequest {
+  /** Tried in order; the first one that returns a usable draft wins. */
+  models: AiModel[];
   prompt: string;
   currency: string;
   docType: DocumentType;
@@ -120,17 +130,27 @@ function systemInstruction(input: DraftRequest): string {
  * What to tell the user when the upstream refuses. The messages stay short and
  * say what can be done; the upstream status is kept in the server log instead.
  */
-function upstreamMessage(provider: AiProvider, status: number): string {
+const PROVIDERS: Record<AiProvider, { name: string; keyVar: string; modelVar: string }> = {
+  gemini: { name: 'Google', keyVar: 'GEMINI_API_KEY', modelVar: 'GEMINI_MODEL' },
+  groq: { name: 'Groq', keyVar: 'GROQ_API_KEY', modelVar: 'GROQ_MODEL' },
+  deepseek: { name: 'DeepSeek', keyVar: 'DEEPSEEK_API_KEY', modelVar: 'DEEPSEEK_MODEL' },
+};
+
+/** `modelVar` is overridden for Groq's speech model, which has its own variable. */
+function upstreamMessage(
+  provider: AiProvider,
+  status: number,
+  modelVar = PROVIDERS[provider].modelVar,
+): string {
+  const { name, keyVar } = PROVIDERS[provider];
   if (status === 401 || status === 403) {
-    return provider === 'gemini'
-      ? 'The assistant key was rejected by Google. Check GEMINI_API_KEY on the server.'
-      : 'The assistant key was rejected by DeepSeek. Check DEEPSEEK_API_KEY on the server.';
+    return `The assistant key was rejected by ${name}. Check ${keyVar} on the server.`;
   }
   if (status === 402) {
-    return 'The assistant account is out of credit. Add credit to the DeepSeek account.';
+    return `The ${name} account is out of credit. Add credit or use another provider.`;
   }
   if (status === 404) {
-    return 'The assistant model is out of date on the server. Set GEMINI_MODEL to a current model.';
+    return `The assistant model is out of date on the server. Set ${modelVar} to a current model.`;
   }
   if (status === 429) {
     return 'The assistant is busy right now. Try again in a minute.';
@@ -327,7 +347,9 @@ async function requestGeminiText(input: GeminiJsonRequest): Promise<string> {
   return attempt.text ?? '';
 }
 
-interface DeepseekRequest {
+interface OpenAiCompatibleRequest {
+  endpoint: string;
+  provider: AiProvider;
   apiKey: string;
   model: string;
   system: string;
@@ -337,23 +359,24 @@ interface DeepseekRequest {
 }
 
 /**
- * DeepSeek is OpenAI-compatible. It is text only: receipts and voice need Gemini.
+ * Groq and DeepSeek both speak the OpenAI chat-completions dialect, so one
+ * function serves both. They are text only: receipts and voice need Gemini.
  * A fenced or plain-text reply still reaches `parseJsonObject`, which reads the
  * outermost JSON object.
  */
-async function requestDeepseekText(input: DeepseekRequest): Promise<string> {
+async function requestOpenAiCompatibleText(input: OpenAiCompatibleRequest): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(DEEPSEEK_ENDPOINT, {
+    const response = await fetch(input.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${input.apiKey}`,
       },
       body: JSON.stringify({
-        model: input.model.trim() || DEFAULT_DEEPSEEK_MODEL,
+        model: input.model.trim(),
         messages: [
           { role: 'system', content: `${input.system}\nReply with JSON only.` },
           { role: 'user', content: input.user },
@@ -367,7 +390,7 @@ async function requestDeepseekText(input: DeepseekRequest): Promise<string> {
     });
 
     if (!response.ok) {
-      throw new AppError('AI_FAILED', upstreamMessage('deepseek', response.status));
+      throw new AppError('AI_FAILED', upstreamMessage(input.provider, response.status));
     }
 
     const payload: unknown = await response.json().catch(() => null);
@@ -387,6 +410,61 @@ async function requestDeepseekText(input: DeepseekRequest): Promise<string> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+interface TextCall {
+  system: string;
+  user: string;
+  /** Gemini gets a real response schema; the others are told to reply in JSON. */
+  schema: object;
+  maxOutputTokens: number;
+  temperature: number;
+}
+
+async function callTextModel(model: AiModel, input: TextCall): Promise<string> {
+  if (model.provider === 'gemini') {
+    return requestGeminiText({
+      apiKey: model.apiKey,
+      model: model.model,
+      system: input.system,
+      parts: [{ text: input.user }],
+      schema: input.schema,
+      maxOutputTokens: input.maxOutputTokens,
+      temperature: input.temperature,
+    });
+  }
+
+  return requestOpenAiCompatibleText({
+    endpoint: model.provider === 'groq' ? GROQ_ENDPOINT : DEEPSEEK_ENDPOINT,
+    provider: model.provider,
+    apiKey: model.apiKey,
+    model: model.model,
+    system: input.system,
+    user: input.user,
+    maxOutputTokens: input.maxOutputTokens,
+    temperature: input.temperature,
+  });
+}
+
+/**
+ * Runs one attempt per provider until one succeeds. Only the last error is kept:
+ * it is the one the user sees, and it describes the provider that was tried last.
+ */
+async function tryEachModel<T>(models: AiModel[], run: (model: AiModel) => Promise<T>): Promise<T> {
+  let lastError: AppError | null = null;
+
+  for (const model of models) {
+    try {
+      return await run(model);
+    } catch (error) {
+      lastError =
+        error instanceof AppError
+          ? error
+          : new AppError('AI_FAILED', 'The assistant could not be reached. Try again.');
+    }
+  }
+
+  throw lastError ?? new AppError('AI_FAILED', 'AI drafting is not set up on this server yet.');
 }
 
 function isoDateOrUndefined(value: unknown): string | undefined {
@@ -518,7 +596,8 @@ function parseJsonObject(reply: string): Record<string, unknown> | null {
   }
 }
 
-interface RefineRequest extends ProviderRequest {
+interface RefineRequest {
+  models: AiModel[];
   text: string;
   tone: RefineTone;
   language: string;
@@ -548,79 +627,55 @@ function refineInstruction(input: RefineRequest): string {
  * app as text. Personal data is redacted first, like every other AI call.
  */
 export async function requestAiRefine(input: RefineRequest): Promise<{ text: string }> {
-  const provider = input.provider ?? 'gemini';
   const instruction = refineInstruction(input);
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    // The plan asks for exactly one retry, so a garbled reply gets one more try.
-    const reply =
-      provider === 'deepseek'
-        ? await requestDeepseekText({
-            apiKey: input.apiKey,
-            model: input.model,
-            system: instruction,
-            user: 'Rewrite this text.',
-            maxOutputTokens: 800,
-            temperature: 0.4,
-          })
-        : await requestGeminiText({
-            apiKey: input.apiKey,
-            model: input.model,
-            system: instruction,
-            parts: [{ text: 'Rewrite this text.' }],
-            schema: REFINE_SCHEMA,
-            maxOutputTokens: 800,
-            temperature: 0.4,
-          });
+  // Providers are tried in order, so a garbled reply gets one more try on the
+  // next configured provider.
+  return tryEachModel(input.models, async (model) => {
+    const reply = await callTextModel(model, {
+      system: instruction,
+      user: 'Rewrite this text.',
+      schema: REFINE_SCHEMA,
+      maxOutputTokens: 800,
+      temperature: 0.4,
+    });
 
     const raw = reply ? parseJsonObject(reply) : null;
     const parsed = raw ? aiRefineResultSchema.safeParse({ text: raw['text'] }) : null;
-    if (parsed?.success) return parsed.data;
-  }
-
-  throw new AppError('AI_FAILED', 'The assistant reply could not be read. Try again.');
+    if (!parsed?.success) {
+      throw new AppError('AI_FAILED', 'The assistant reply could not be read. Try again.');
+    }
+    return parsed.data;
+  });
 }
 
 export async function requestAiDraft(input: DraftRequest): Promise<AiDraftSuggestion> {
-  const provider = input.provider ?? 'gemini';
   const system = systemInstruction(input);
   const user = `Description: ${redactPersonalData(input.prompt)}`;
 
-  const reply =
-    provider === 'deepseek'
-      ? await requestDeepseekText({
-          apiKey: input.apiKey,
-          model: input.model,
-          system,
-          user,
-          maxOutputTokens: 2048,
-          temperature: 0.2,
-        })
-      : await requestGeminiText({
-          apiKey: input.apiKey,
-          model: input.model,
-          system,
-          parts: [{ text: user }],
-          schema: RESPONSE_SCHEMA,
-          maxOutputTokens: 2048,
-          temperature: 0.2,
-        });
+  return tryEachModel(input.models, async (model) => {
+    const reply = await callTextModel(model, {
+      system,
+      user,
+      schema: RESPONSE_SCHEMA,
+      maxOutputTokens: 2048,
+      temperature: 0.2,
+    });
 
-  const draft = reply ? parseAiDraft(reply, input.currency, input.taxMode) : null;
-  if (!draft) {
-    throw new AppError(
-      'AI_FAILED',
-      'The assistant reply could not be read. Try describing it differently.',
-    );
-  }
-
-  return draft;
+    const draft = reply ? parseAiDraft(reply, input.currency, input.taxMode) : null;
+    if (!draft) {
+      throw new AppError(
+        'AI_FAILED',
+        'The assistant reply could not be read. Try describing it differently.',
+      );
+    }
+    return draft;
+  });
 }
 
 export interface TranscribeRequest {
-  /** Always Gemini: it is the only configured provider that accepts audio. */
-  apiKey: string;
-  model: string;
+  /** Tried in order. Gemini and Groq both transcribe; DeepSeek does not. */
+  models: AiModel[];
   /** A short audio data URL recorded on the phone. Never stored. */
   audio: string;
   language?: string;
@@ -632,29 +687,111 @@ const TRANSCRIBE_SCHEMA = {
   required: ['text'],
 } as const;
 
+/** The filename Whisper is given, keyed by the mime type the phone recorded. */
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'm4a',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+};
+
+/** Whisper takes an ISO-639-1 code, while a business language may be "en-GB". */
+function whisperLanguage(language: string | undefined): string | null {
+  const code = language?.slice(0, 2).toLowerCase() ?? '';
+  return /^[a-z]{2}$/.test(code) ? code : null;
+}
+
 /**
- * Voice input on phones where on-device recognition is unavailable (Expo Go).
- * The clip is sent once, transcribed, and dropped: nothing is written to disk,
- * the database or a log.
+ * Groq's Whisper endpoint takes the clip as a multipart upload and answers with
+ * plain `{ text }`, so it needs no response schema.
  */
-export async function requestTranscription(input: TranscribeRequest): Promise<{ text: string }> {
-  const match = /^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/i.exec(input.audio);
-  const mime = match?.[1] ?? '';
-  const data = match?.[2] ?? '';
-  if (!mime || !data) {
-    throw new AppError('AI_FAILED', 'That recording could not be read. Try again.');
+async function requestGroqTranscription(input: {
+  apiKey: string;
+  model: string;
+  mime: string;
+  data: string;
+  language?: string;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
+
+  try {
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array(Buffer.from(input.data, 'base64'))], { type: input.mime }),
+      `voice.${AUDIO_EXTENSIONS[input.mime] ?? 'm4a'}`,
+    );
+    form.append('model', input.model.trim());
+    form.append('response_format', 'json');
+    form.append('temperature', '0');
+    const language = whisperLanguage(input.language);
+    if (language) form.append('language', language);
+
+    const response = await fetch(GROQ_TRANSCRIBE_ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${input.apiKey}` },
+      body: form,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new AppError(
+        'AI_FAILED',
+        upstreamMessage('groq', response.status, 'GROQ_WHISPER_MODEL'),
+      );
+    }
+
+    const payload: unknown = await response.json().catch(() => null);
+    return isRecord(payload) && typeof payload['text'] === 'string' ? payload['text'] : '';
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      'AI_FAILED',
+      controller.signal.aborted
+        ? 'The assistant took too long. Try again.'
+        : 'The assistant could not be reached. Try again.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** One transcription attempt on one provider. An empty result counts as a failure. */
+async function transcribeWith(
+  model: AiModel,
+  mime: string,
+  data: string,
+  language: string | undefined,
+): Promise<string> {
+  if (model.provider === 'groq') {
+    return requestGroqTranscription({
+      apiKey: model.apiKey,
+      model: model.model,
+      mime,
+      data,
+      ...(language ? { language } : {}),
+    });
   }
 
-  const language = input.language ? `The speaker is talking in ${input.language}.` : '';
+  if (model.provider !== 'gemini') {
+    throw new AppError('AI_FAILED', 'That provider cannot transcribe audio.');
+  }
+
   const text = await requestGeminiText({
-    apiKey: input.apiKey,
-    model: input.model,
+    apiKey: model.apiKey,
+    model: model.model,
     system: [
       'You transcribe a short spoken invoice description.',
       'Reply with JSON only: {"text": "..."}. Never write prose outside the JSON.',
       'Write exactly what was said, in the same language, as one clean sentence.',
       'Keep amounts, quantities, dates and names as spoken. Do not add or explain anything.',
-      language,
+      language ? `The speaker is talking in ${language}.` : '',
     ]
       .filter(Boolean)
       .join('\n'),
@@ -666,9 +803,30 @@ export async function requestTranscription(input: TranscribeRequest): Promise<{ 
   });
 
   const raw = text ? parseJsonObject(text) : null;
-  const spoken = raw && typeof raw['text'] === 'string' ? raw['text'].trim().slice(0, 1000) : '';
-  if (!spoken) {
-    throw new AppError('AI_FAILED', 'Nothing was heard. Try again, closer to the microphone.');
+  return raw && typeof raw['text'] === 'string' ? raw['text'] : '';
+}
+
+/**
+ * Voice input on phones where on-device recognition is unavailable (Expo Go).
+ * The clip is sent once to one provider, and to the next configured one only if
+ * the first refuses or hears nothing. It is then dropped: nothing is written to
+ * disk, the database or a log.
+ */
+export async function requestTranscription(input: TranscribeRequest): Promise<{ text: string }> {
+  const match = /^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/i.exec(input.audio);
+  const mime = match?.[1] ?? '';
+  const data = match?.[2] ?? '';
+  if (!mime || !data) {
+    throw new AppError('AI_FAILED', 'That recording could not be read. Try again.');
   }
+
+  const spoken = await tryEachModel(input.models, async (model) => {
+    const text = (await transcribeWith(model, mime, data, input.language)).trim();
+    if (!text) {
+      throw new AppError('AI_FAILED', 'Nothing was heard. Try again, closer to the microphone.');
+    }
+    return text.slice(0, 1000);
+  });
+
   return { text: spoken };
 }

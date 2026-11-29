@@ -196,9 +196,10 @@ export default function AiDraftScreen() {
             <Card style={styles.consentCard}>
               <Text style={[styles.consentTitle, { color: colors.text }]}>Before you start</Text>
               <Text style={[styles.body, { color: colors.textMuted }]}>
-                Your description is sent to Google Gemini. On the free tier Google may use prompts
-                to improve its products. Invoxa never sends your client list, invoices, addresses or
-                emails, and email addresses and links you type are removed before sending.
+                Your description is sent to the AI provider this server is set up with (Google
+                Gemini, Groq or DeepSeek). On a free tier that provider may use prompts to improve
+                its products. Invoxa never sends your client list, invoices, addresses or emails,
+                and email addresses and links you type are removed before sending.
               </Text>
               <Button title="I understand — continue" onPress={acceptConsent} />
             </Card>

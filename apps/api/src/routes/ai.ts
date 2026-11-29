@@ -16,6 +16,7 @@ import {
   requestAiRefine,
   requestReceiptScan,
   requestTranscription,
+  type AiModel,
   type AiProvider,
 } from '../services/ai.js';
 import { requestToday } from '../services/documents.js';
@@ -65,25 +66,48 @@ async function takeAiUse(
   };
 }
 
-interface TextAssistant {
-  provider: AiProvider;
-  apiKey: string;
-  model: string;
+/** AI_PROVIDER first, then every other configured provider, so one free tier
+ * running out costs a retry instead of an error. */
+function orderByPreference(configured: AiModel[], preferred: AiProvider): AiModel[] {
+  return [
+    ...configured.filter((model) => model.provider === preferred),
+    ...configured.filter((model) => model.provider !== preferred),
+  ];
 }
 
-/**
- * The provider that writes text. DeepSeek is text only, so receipts and voice
- * always go to Gemini even when AI_PROVIDER is deepseek.
- */
-function textAssistant(config: ApiConfig): TextAssistant | null {
-  if (config.aiProvider === 'deepseek') {
-    return config.deepseekApiKey
-      ? { provider: 'deepseek', apiKey: config.deepseekApiKey, model: config.deepseekModel }
-      : null;
+/** The providers that write draft lines and refine text. */
+function textAssistants(config: ApiConfig): AiModel[] {
+  const configured: AiModel[] = [];
+  if (config.geminiApiKey) {
+    configured.push({ provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel });
   }
-  return config.geminiApiKey
-    ? { provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel }
-    : null;
+  if (config.groqApiKey) {
+    configured.push({ provider: 'groq', apiKey: config.groqApiKey, model: config.groqModel });
+  }
+  if (config.deepseekApiKey) {
+    configured.push({
+      provider: 'deepseek',
+      apiKey: config.deepseekApiKey,
+      model: config.deepseekModel,
+    });
+  }
+  return orderByPreference(configured, config.aiProvider);
+}
+
+/** The providers that transcribe a recording: Gemini, then Groq Whisper. */
+function audioAssistants(config: ApiConfig): AiModel[] {
+  const configured: AiModel[] = [];
+  if (config.geminiApiKey) {
+    configured.push({ provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel });
+  }
+  if (config.groqApiKey) {
+    configured.push({
+      provider: 'groq',
+      apiKey: config.groqApiKey,
+      model: config.groqWhisperModel,
+    });
+  }
+  return orderByPreference(configured, config.aiProvider);
 }
 
 /**
@@ -107,8 +131,8 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
 
       const input = parseOrThrow(aiDraftRequestSchema, request.body ?? {});
 
-      const assistant = textAssistant(config);
-      if (!assistant) {
+      const assistants = textAssistants(config);
+      if (assistants.length === 0) {
         throw new AppError('AI_FAILED', 'AI drafting is not set up on this server yet.');
       }
 
@@ -122,9 +146,7 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
       let draft;
       try {
         draft = await requestAiDraft({
-          provider: assistant.provider,
-          apiKey: assistant.apiKey,
-          model: assistant.model,
+          models: assistants,
           prompt: input.prompt,
           currency: business.defaultCurrency ?? 'USD',
           docType: input.docType,
@@ -205,11 +227,13 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
 
       const input = parseOrThrow(aiTranscribeRequestSchema, request.body ?? {});
 
-      // Transcription is audio, so it always goes to Gemini.
-      if (!config.geminiApiKey) {
+      // Gemini transcribes audio; Groq's Whisper model backs it up when Gemini's
+      // free quota runs out. DeepSeek cannot read sound.
+      const assistants = audioAssistants(config);
+      if (assistants.length === 0) {
         throw new AppError(
           'AI_FAILED',
-          'Voice input needs a Gemini key on this server. Add GEMINI_API_KEY to turn it on.',
+          'Voice input needs a Gemini or Groq key on this server. Add GEMINI_API_KEY or GROQ_API_KEY to turn it on.',
         );
       }
 
@@ -223,8 +247,7 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
       let result;
       try {
         result = await requestTranscription({
-          apiKey: config.geminiApiKey,
-          model: config.geminiModel,
+          models: assistants,
           audio: input.audio,
           ...(input.language ? { language: input.language } : {}),
         });
@@ -254,8 +277,8 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
 
       const input = parseOrThrow(aiRefineRequestSchema, request.body ?? {});
 
-      const assistant = textAssistant(config);
-      if (!assistant) {
+      const assistants = textAssistants(config);
+      if (assistants.length === 0) {
         throw new AppError('AI_FAILED', 'AI editing is not set up on this server yet.');
       }
 
@@ -269,9 +292,7 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
       let refined;
       try {
         refined = await requestAiRefine({
-          provider: assistant.provider,
-          apiKey: assistant.apiKey,
-          model: assistant.model,
+          models: assistants,
           text: input.text,
           tone: input.tone,
           language: input.language ?? business.language ?? 'en',

@@ -38,15 +38,18 @@ they were issued.
 
 ## The AI features
 
-Typed or spoken invoice descriptions and receipt photos are sent to Google's Gemini API through our
-server. For drafting, the request contains your text, today's date, your time zone, the default
-currency and tax rate, and a list of client names and IDs (at most 200). It never contains client
+Typed or spoken invoice descriptions and receipt photos are sent through our server to the AI
+provider it is configured with: Google Gemini, Groq or DeepSeek. Drafting and refining may be
+tried on a second provider when the first is unavailable or rate limited. Receipt photos go only to
+Google Gemini, the only provider used for images; voice recordings are transcribed by Google Gemini,
+or by Groq's Whisper model when Gemini is unavailable. For drafting, the
+request contains your text and the default currency and tax rate. It never contains client
 addresses, emails or existing invoices. For receipt scanning, the request contains the resized
 photo, which is discarded after the fields are read.
 
-On Google's free tier, prompts may be used to improve Google's products. Do not enter information
-you are not allowed to share. If that is not acceptable for your business, do not use the AI
-features; every screen also works by hand.
+On a provider's free tier, prompts may be used to improve that provider's products. Do not enter
+information you are not allowed to share. If that is not acceptable for your business, do not use
+the AI features; every screen also works by hand.
 
 ## What we never do
 
@@ -61,7 +64,8 @@ features; every screen also works by hand.
 People you invite to a business can see that business's data according to their role: owners manage
 everything, staff create and edit documents and records, viewers can only read. Invites use a
 single-use code you share yourself. Our hosting providers process the data on our behalf: MongoDB
-Atlas (database), Render (API hosting) and, for the AI features, Google (Gemini).
+Atlas (database), Render (API hosting) and, for the AI features, Google (Gemini), Groq and
+DeepSeek.
 
 ## How long we keep it
 

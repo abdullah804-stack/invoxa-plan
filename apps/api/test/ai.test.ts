@@ -251,6 +251,113 @@ describe('AI drafting', () => {
     }
   });
 
+  it('drafts with Groq when it is the configured provider', async () => {
+    const groq = await makeApp({
+      aiProvider: 'groq',
+      groqApiKey: 'test-groq-key',
+      aiDailyLimit: 5,
+    });
+    try {
+      const account = await registerAccount(groq.request, { businessName: 'Groq Ltd' });
+      const mock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ choices: [{ message: { content: GOOD_REPLY } }] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await groq
+        .request()
+        .post('/api/v1/ai/draft')
+        .set(headersFor(account))
+        .send({ prompt: 'Design work for Acme' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.draft.items[0].unitPrice).toBe(45050);
+
+      const call = mock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(call[0]).toBe('https://api.groq.com/openai/v1/chat/completions');
+      expect((call[1].headers as Record<string, string>)['Authorization']).toBe(
+        'Bearer test-groq-key',
+      );
+      expect((JSON.parse(String(call[1].body)) as { model: string }).model).toBe(
+        'openai/gpt-oss-120b',
+      );
+    } finally {
+      await groq.app.close();
+    }
+  });
+
+  it('falls back to the next provider when the free tier runs out', async () => {
+    const both = await makeApp({
+      geminiApiKey: 'test-gemini-key',
+      groqApiKey: 'test-groq-key',
+      aiDailyLimit: 5,
+    });
+    try {
+      const account = await registerAccount(both.request, { businessName: 'Fallback Ltd' });
+      const mock = vi.fn(async (url: string) =>
+        String(url).includes('generativelanguage')
+          ? new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 })
+          : new Response(JSON.stringify({ choices: [{ message: { content: GOOD_REPLY } }] }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await both
+        .request()
+        .post('/api/v1/ai/draft')
+        .set(headersFor(account))
+        .send({ prompt: 'Design work for Acme' });
+
+      // A rate-limited free tier costs a retry on Groq, not an error.
+      expect(response.status).toBe(200);
+      expect(response.body.draft.items[0].unitPrice).toBe(45050);
+      expect(mock).toHaveBeenCalledTimes(2);
+      expect(String(mock.mock.calls[1]?.[0])).toBe(
+        'https://api.groq.com/openai/v1/chat/completions',
+      );
+    } finally {
+      await both.app.close();
+    }
+  });
+
+  it('refines text with the fallback provider when the first one fails', async () => {
+    const both = await makeApp({
+      geminiApiKey: 'test-gemini-key',
+      groqApiKey: 'test-groq-key',
+      aiDailyLimit: 5,
+    });
+    try {
+      const account = await registerAccount(both.request, { businessName: 'Refine Ltd' });
+      const mock = vi.fn(async (url: string) =>
+        String(url).includes('generativelanguage')
+          ? new Response(JSON.stringify({ error: { code: 500 } }), { status: 500 })
+          : new Response(
+              JSON.stringify({ choices: [{ message: { content: '{"text":"Logo design."}' } }] }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await both
+        .request()
+        .post('/api/v1/ai/refine')
+        .set(headersFor(account))
+        .send({ text: 'we did logo design', tone: 'clearer' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.text).toBe('Logo design.');
+      expect(mock).toHaveBeenCalledTimes(2);
+    } finally {
+      await both.app.close();
+    }
+  });
+
   it('transcribes a spoken sentence into editable text', async () => {
     stubGemini(JSON.stringify({ text: '3 days of design at 450 for Acme' }));
 
@@ -265,7 +372,7 @@ describe('AI drafting', () => {
     expect(response.body.remaining).toBe(4);
   });
 
-  it('says transcription needs Gemini instead of calling out', async () => {
+  it('says voice input needs a Gemini or Groq key instead of calling out', async () => {
     const noKey = await makeApp({ geminiApiKey: undefined });
     try {
       const account = await registerAccount(noKey.request, { businessName: 'No Voice Ltd' });
@@ -278,10 +385,84 @@ describe('AI drafting', () => {
         .send({ audio: `data:audio/mp4;base64,${'A'.repeat(200)}` });
 
       expect(response.status).toBe(502);
-      expect(response.body.error.message).toContain('Gemini key');
+      expect(response.body.error.message).toContain('GEMINI_API_KEY or GROQ_API_KEY');
       expect(mock).not.toHaveBeenCalled();
     } finally {
       await noKey.app.close();
+    }
+  });
+
+  it('transcribes with Groq Whisper when Gemini has no key', async () => {
+    const groq = await makeApp({ geminiApiKey: undefined, groqApiKey: 'test-groq-key' });
+    try {
+      const account = await registerAccount(groq.request, { businessName: 'Whisper Ltd' });
+      const mock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ text: 'two hours of design for Acme' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await groq
+        .request()
+        .post('/api/v1/ai/transcribe')
+        .set(headersFor(account))
+        .send({
+          audio: `data:audio/mp4;base64,${'A'.repeat(200)}`,
+          language: 'en-GB',
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body.text).toBe('two hours of design for Acme');
+
+      const call = mock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(call[0]).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
+      expect((call[1].headers as Record<string, string>)['Authorization']).toBe(
+        'Bearer test-groq-key',
+      );
+      const form = call[1].body as FormData;
+      expect(form.get('model')).toBe('whisper-large-v3-turbo');
+      // Whisper takes a two-letter code, not "en-GB".
+      expect(form.get('language')).toBe('en');
+      expect(form.get('file')).toBeInstanceOf(Blob);
+    } finally {
+      await groq.app.close();
+    }
+  });
+
+  it('falls back to Groq Whisper when Gemini is rate limited', async () => {
+    const both = await makeApp({
+      geminiApiKey: 'test-gemini-key',
+      groqApiKey: 'test-groq-key',
+      aiDailyLimit: 5,
+    });
+    try {
+      const account = await registerAccount(both.request, { businessName: 'Voice Fallback Ltd' });
+      const mock = vi.fn(async (url: string) =>
+        String(url).includes('generativelanguage')
+          ? new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 })
+          : new Response(JSON.stringify({ text: 'ten hours of design' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+      );
+      vi.stubGlobal('fetch', mock as unknown as typeof fetch);
+
+      const response = await both
+        .request()
+        .post('/api/v1/ai/transcribe')
+        .set(headersFor(account))
+        .send({ audio: `data:audio/mp4;base64,${'A'.repeat(200)}` });
+
+      // A spent free tier on Gemini still leaves voice input working.
+      expect(response.status).toBe(200);
+      expect(response.body.text).toBe('ten hours of design');
+      expect(mock).toHaveBeenCalledTimes(2);
+      expect(String(mock.mock.calls[1]?.[0])).toContain('/audio/transcriptions');
+    } finally {
+      await both.app.close();
     }
   });
 

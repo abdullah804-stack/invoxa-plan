@@ -12,8 +12,8 @@ const SECTIONS: { title: string; body: string }[] = [
     body: 'Your account (name, email, password hash), your businesses and the records you create: clients, invoices, estimates, credit notes, payments, expenses, projects, tracked time, saved items and the activity log. Nothing is sold or shared for advertising.',
   },
   {
-    title: 'AI and Gemini',
-    body: 'When you use Describe it or scan a receipt, the sentence you type (or dictate) or the receipt photo is sent to Google Gemini to turn it into fields. The receipt photo is never stored by Invoxa or written to a log; it is used for that one request and discarded. Google processes the request under its own terms. Invoices and PDFs are built on your phone and are never sent to an AI model.',
+    title: 'AI and your data',
+    body: 'When you use Describe it, Refine or scan a receipt, the sentence you type (or dictate) or the receipt photo is sent to the AI provider this app is set up with — Google Gemini, Groq or DeepSeek — to turn it into fields. If the first provider is unavailable, the request is tried on the next one. The receipt photo and any recording are never stored by Invoxa or written to a log; they are used for that one request and discarded. The provider processes the request under its own terms. Invoices and PDFs are built on your phone and are never sent to an AI model.',
   },
   {
     title: 'What stays on this phone',

@@ -47,6 +47,8 @@ export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     aiProvider: 'gemini',
     geminiModel: 'gemini-3.5-flash',
     deepseekModel: 'deepseek-chat',
+    groqModel: 'openai/gpt-oss-120b',
+    groqWhisperModel: 'whisper-large-v3-turbo',
     // Tests create several accounts; rate limits are covered by their own case.
     rateLimits: { generalMax: 10_000, authMax: 10_000 },
     ...overrides,

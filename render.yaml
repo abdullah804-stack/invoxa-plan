@@ -33,9 +33,16 @@ services:
       # Google retires model names; this one is current as of this commit.
       - key: GEMINI_MODEL
         value: gemini-3.5-flash
-      # Optional text provider. Receipts and voice always use Gemini.
+      # Optional providers. They back each other up when a free tier is exhausted;
+      # receipt photos still use Gemini, and voice falls back to Groq Whisper.
       - key: AI_PROVIDER
         sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_WHISPER_MODEL
+        value: whisper-large-v3-turbo
       - key: DEEPSEEK_API_KEY
         sync: false
       - key: DEEPSEEK_MODEL
