@@ -96,7 +96,7 @@ const businessSchema = new Schema(
     counters: { type: countersSchema, default: () => ({}) },
     defaultCurrency: { type: String, default: 'USD' },
     taxRateBp: { type: Number, default: 0 },
-    taxMode: { type: String, enum: ['added', 'included'], default: 'added' },
+    taxMode: { type: String, enum: ['added', 'included', 'exempt'], default: 'added' },
     dueDays: { type: Number, default: 14 },
     taxPresets: { type: [taxPresetSchema], default: [] },
     timeRounding: { type: String, enum: ['none', '5', '15'], default: 'none' },

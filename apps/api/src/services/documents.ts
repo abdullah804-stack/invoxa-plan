@@ -256,3 +256,8 @@ export function requestToday(request: FastifyRequest): string {
 export function newLineItemId(): string {
   return new Types.ObjectId().toString();
 }
+
+/** MongoDB's duplicate-key error, raised when a unique index catches a repeat. */
+export function isDuplicateKey(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
+}

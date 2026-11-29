@@ -244,6 +244,40 @@ describe('statement', () => {
     expect(usd?.closingBalance).toBe(110_000);
     expect(sections.map((section) => section.currency)).toEqual(['EUR', 'USD']);
   });
+
+  it('measures the opening balance on the first day of the period', () => {
+    const [section] = buildStatement({
+      documents: [
+        {
+          id: 'old',
+          docType: 'invoice',
+          number: 'INV-0001',
+          status: 'sent',
+          issueDate: '2026-01-05',
+          dueDate: '2026-01-19',
+          currency: 'USD',
+          total: 100_000,
+          paid: 40_000,
+          balance: 60_000,
+          // 10,000 was paid before the period; 30,000 was paid inside it.
+          payments: [
+            { amount: 10_000, paidAt: '2026-01-10' },
+            { amount: 30_000, paidAt: '2026-02-10' },
+          ],
+        },
+      ],
+      from: '2026-02-01',
+      to: '2026-02-28',
+      today: '2026-03-01',
+    });
+
+    // The payment taken in February belongs to the period, so it cannot shrink
+    // the balance the period started with; it lowers the closing balance instead.
+    expect(section?.openingBalance).toBe(90_000);
+    expect(section?.billed).toBe(0);
+    expect(section?.paid).toBe(30_000);
+    expect(section?.closingBalance).toBe(60_000);
+  });
 });
 
 describe('csv', () => {
@@ -259,6 +293,16 @@ describe('csv', () => {
     expect(csv).toContain('"Acme, Inc"');
     expect(csv).toContain("'=SUM(A1)");
     expect(csv.endsWith('\r\n')).toBe(true);
+  });
+
+  it('defuses a dash formula but keeps a negative amount readable', () => {
+    const csv = toCsv(['Cell'], [['-1+cmd|/c calc'], ['-12.50'], ['+1'], ['@SUM(A1)']]);
+
+    expect(csv).toContain("'-1+cmd|/c calc");
+    expect(csv).toContain('-12.50');
+    expect(csv).not.toContain("'-12.50");
+    expect(csv).toContain("'+1");
+    expect(csv).toContain("'@SUM(A1)");
   });
 
   it('writes plain decimals so a spreadsheet can add the column', () => {

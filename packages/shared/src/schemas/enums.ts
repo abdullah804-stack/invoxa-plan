@@ -3,7 +3,9 @@ import { CURRENCIES } from '../format.js';
 
 export const currencySchema = z.enum(CURRENCIES);
 
-export const taxModeSchema = z.enum(['added', 'included']);
+/** How tax on a document is treated: added on top, already inside the
+ * price, or not charged at all (tax exempt). */
+export const taxModeSchema = z.enum(['added', 'included', 'exempt']);
 
 export const documentTypeSchema = z.enum(['invoice', 'estimate', 'credit_note']);
 

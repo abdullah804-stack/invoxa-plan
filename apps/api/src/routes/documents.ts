@@ -32,6 +32,7 @@ import {
   applyTotals,
   buildBrandSnapshot,
   buildClientSnapshot,
+  isDuplicateKey,
   newLineItemId,
   requestToday,
   serializeDocument,
@@ -451,47 +452,54 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
     if (project) assertProjectFits(project, input.currency, client?._id ?? input.clientId);
     const expenseIds = await referencedExpenses(input.currency, input.items, context);
 
-    const doc = await documents.create({
-      clientUuid: input.clientUuid,
-      docType: input.docType,
-      status: 'draft',
-      number: null,
-      ...(client ? { clientId: client._id } : {}),
-      ...(clientSnapshot ? { clientSnapshot } : {}),
-      ...(project ? { projectId: project._id } : {}),
-      items: input.items.map((item) => ({
-        id: item.id ?? newLineItemId(),
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        ...(item.discountBp !== undefined ? { discountBp: item.discountBp } : {}),
-        ...(item.unit ? { unit: item.unit } : {}),
-        ...(item.timeEntryIds && item.timeEntryIds.length > 0
-          ? { timeEntryIds: item.timeEntryIds }
+    const doc = await documents
+      .create({
+        clientUuid: input.clientUuid,
+        docType: input.docType,
+        status: 'draft',
+        number: null,
+        ...(client ? { clientId: client._id } : {}),
+        ...(clientSnapshot ? { clientSnapshot } : {}),
+        ...(project ? { projectId: project._id } : {}),
+        items: input.items.map((item) => ({
+          id: item.id ?? newLineItemId(),
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          ...(item.discountBp !== undefined ? { discountBp: item.discountBp } : {}),
+          ...(item.unit ? { unit: item.unit } : {}),
+          ...(item.timeEntryIds && item.timeEntryIds.length > 0
+            ? { timeEntryIds: item.timeEntryIds }
+            : {}),
+          ...(item.expenseIds && item.expenseIds.length > 0 ? { expenseIds: item.expenseIds } : {}),
+        })),
+        currency: input.currency,
+        discount:
+          input.discount === null || input.discount === undefined
+            ? undefined
+            : input.discount.type === 'percent'
+              ? { type: 'percent', valueBp: input.discount.valueBp }
+              : { type: 'fixed', valueMinor: input.discount.valueMinor },
+        taxRateBp: input.taxRateBp,
+        taxMode: input.taxMode,
+        ...(input.issueDate ? { issueDate: input.issueDate } : {}),
+        ...(input.dueDate ? { dueDate: input.dueDate } : {}),
+        ...(input.validUntil ? { validUntil: input.validUntil } : {}),
+        ...(input.reference ? { reference: input.reference } : {}),
+        ...(input.notes ? { notes: input.notes } : {}),
+        ...(input.terms ? { terms: input.terms } : {}),
+        source: input.source,
+        ...(optionalObjectId(input.convertedFrom)
+          ? { convertedFrom: optionalObjectId(input.convertedFrom) }
           : {}),
-        ...(item.expenseIds && item.expenseIds.length > 0 ? { expenseIds: item.expenseIds } : {}),
-      })),
-      currency: input.currency,
-      discount:
-        input.discount === null || input.discount === undefined
-          ? undefined
-          : input.discount.type === 'percent'
-            ? { type: 'percent', valueBp: input.discount.valueBp }
-            : { type: 'fixed', valueMinor: input.discount.valueMinor },
-      taxRateBp: input.taxRateBp,
-      taxMode: input.taxMode,
-      ...(input.issueDate ? { issueDate: input.issueDate } : {}),
-      ...(input.dueDate ? { dueDate: input.dueDate } : {}),
-      ...(input.validUntil ? { validUntil: input.validUntil } : {}),
-      ...(input.reference ? { reference: input.reference } : {}),
-      ...(input.notes ? { notes: input.notes } : {}),
-      ...(input.terms ? { terms: input.terms } : {}),
-      source: input.source,
-      ...(optionalObjectId(input.convertedFrom)
-        ? { convertedFrom: optionalObjectId(input.convertedFrom) }
-        : {}),
-      createdBy: new Types.ObjectId(context.userId),
-    });
+        createdBy: new Types.ObjectId(context.userId),
+      })
+      .catch((error: unknown) => {
+        if (isDuplicateKey(error)) {
+          throw errors.conflict('That estimate has already been converted');
+        }
+        throw error;
+      });
 
     const billed =
       project && input.billProjectTime ? await addProjectTime(doc, project, context) : [];
@@ -784,19 +792,8 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
       }
 
       const input = parseOrThrow(paymentInputSchema, request.body ?? {});
-      const balance = totalsFor(doc).balance;
-      try {
-        assertPaymentAllowed(balance, input.amount);
-      } catch (error) {
-        throw errors.validation([
-          {
-            path: 'amount',
-            message: error instanceof Error ? error.message : 'Payment is invalid',
-          },
-        ]);
-      }
 
-      doc.payments.push({
+      const payment = {
         id: newLineItemId(),
         amount: input.amount,
         method: input.method,
@@ -806,22 +803,69 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
         recordedBy: new Types.ObjectId(context.userId),
         recordedAt: new Date().toISOString(),
         settlesBalance: false,
-      });
+      };
 
-      applyTotals(doc);
-      if (totalsFor(doc).balance === 0) {
-        doc.status = 'paid';
+      /**
+       * The write only lands while the balance is still the one it was checked
+       * against, so two payments recorded at the same moment cannot both fit
+       * inside the same balance. A miss means the document changed in between:
+       * the fresh copy is checked once more instead of overpaying it.
+       */
+      const record = async (target: DocumentDocument): Promise<DocumentDocument | null> => {
+        const current = totalsFor(target);
+        try {
+          assertPaymentAllowed(current.balance, input.amount);
+        } catch (error) {
+          throw errors.validation([
+            {
+              path: 'amount',
+              message: error instanceof Error ? error.message : 'Payment is invalid',
+            },
+          ]);
+        }
+
+        const settles = input.amount === current.balance;
+        const result = await Document.findOneAndUpdate(
+          {
+            _id: target._id,
+            business: target.business,
+            status: 'sent',
+            'totals.balance': current.balance,
+          },
+          {
+            $push: { payments: payment },
+            $set: {
+              'totals.subtotal': current.subtotal,
+              'totals.discount': current.discount,
+              'totals.base': current.base,
+              'totals.tax': current.tax,
+              'totals.total': current.total,
+              'totals.paid': current.paid + input.amount,
+              'totals.balance': current.balance - input.amount,
+              ...(settles ? { status: 'paid' } : {}),
+            },
+          },
+          { new: true },
+        );
+        return result as DocumentDocument | null;
+      };
+
+      let updated = await record(doc);
+      if (!updated) {
+        updated = await record(await loadDocument(context, String(doc._id)));
       }
-      await doc.save();
+      if (!updated) {
+        throw errors.conflict('This document changed while the payment was saved. Try again.');
+      }
 
       await logActivity(context, {
         type: 'payment.recorded',
-        summary: `Recorded a payment on ${doc.number ?? 'a document'}`,
-        entityId: String(doc._id),
-        ...(doc.number ? { entityLabel: doc.number } : {}),
+        summary: `Recorded a payment on ${updated.number ?? 'a document'}`,
+        entityId: String(updated._id),
+        ...(updated.number ? { entityLabel: updated.number } : {}),
       });
 
-      return reply.code(201).send({ document: serializeDocument(doc, requestToday(request)) });
+      return reply.code(201).send({ document: serializeDocument(updated, requestToday(request)) });
     },
   );
 
@@ -940,33 +984,49 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
       throw errors.validation([{ path: 'id', message: 'Only an estimate can be converted' }]);
     }
 
-    const invoice = await scoped(Document, context).create({
-      clientUuid: new Types.ObjectId().toString(),
-      docType: 'invoice',
-      status: 'draft',
-      number: null,
-      ...(doc.clientId ? { clientId: doc.clientId } : {}),
-      ...(doc.clientSnapshot ? { clientSnapshot: doc.clientSnapshot } : {}),
-      ...(doc.projectId ? { projectId: doc.projectId } : {}),
-      items: (doc.items ?? []).map((item) => ({
-        id: newLineItemId(),
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        ...(item.discountBp !== undefined ? { discountBp: item.discountBp } : {}),
-        ...(item.unit ? { unit: item.unit } : {}),
-      })),
-      currency: doc.currency,
-      ...(doc.discount ? { discount: doc.discount } : {}),
-      taxRateBp: doc.taxRateBp ?? 0,
-      taxMode: doc.taxMode ?? 'added',
-      ...(doc.reference ? { reference: doc.reference } : {}),
-      ...(doc.notes ? { notes: doc.notes } : {}),
-      ...(doc.terms ? { terms: doc.terms } : {}),
-      source: 'estimate',
-      convertedFrom: doc._id,
-      createdBy: new Types.ObjectId(context.userId),
-    });
+    // Converting twice would invoice the same estimate twice. The unique index on
+    // convertedFrom is the real guard; this check gives the clear message.
+    const alreadyConverted = await scoped(Document, context).findOne({ convertedFrom: doc._id });
+    if (alreadyConverted) {
+      throw errors.conflict(
+        `This estimate was already converted${alreadyConverted.number ? ` to ${alreadyConverted.number}` : ' to a draft'}`,
+      );
+    }
+
+    const invoice = await scoped(Document, context)
+      .create({
+        clientUuid: new Types.ObjectId().toString(),
+        docType: 'invoice',
+        status: 'draft',
+        number: null,
+        ...(doc.clientId ? { clientId: doc.clientId } : {}),
+        ...(doc.clientSnapshot ? { clientSnapshot: doc.clientSnapshot } : {}),
+        ...(doc.projectId ? { projectId: doc.projectId } : {}),
+        items: (doc.items ?? []).map((item) => ({
+          id: newLineItemId(),
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          ...(item.discountBp !== undefined ? { discountBp: item.discountBp } : {}),
+          ...(item.unit ? { unit: item.unit } : {}),
+        })),
+        currency: doc.currency,
+        ...(doc.discount ? { discount: doc.discount } : {}),
+        taxRateBp: doc.taxRateBp ?? 0,
+        taxMode: doc.taxMode ?? 'added',
+        ...(doc.reference ? { reference: doc.reference } : {}),
+        ...(doc.notes ? { notes: doc.notes } : {}),
+        ...(doc.terms ? { terms: doc.terms } : {}),
+        source: 'estimate',
+        convertedFrom: doc._id,
+        createdBy: new Types.ObjectId(context.userId),
+      })
+      .catch((error: unknown) => {
+        if (isDuplicateKey(error)) {
+          throw errors.conflict('This estimate was already converted');
+        }
+        throw error;
+      });
 
     applyTotals(invoice);
     await invoice.save();

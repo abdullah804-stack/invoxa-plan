@@ -3,7 +3,9 @@ import { Schema, model, type InferSchemaType } from 'mongoose';
 /**
  * AI usage per user per calendar day, so the free Gemini tier cannot be drained
  * by one account. The day is the user's own date (X-Timezone), matching the
- * "30 per day per user" cap recorded in docs/limits.md.
+ * "30 per day per user" cap recorded in docs/limits.md. `business` records where
+ * the request was made, but the cap is counted across all of a user's
+ * businesses, so having two does not double the allowance.
  */
 const aiUsageSchema = new Schema(
   {

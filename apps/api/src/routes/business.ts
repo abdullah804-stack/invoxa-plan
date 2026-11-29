@@ -243,31 +243,51 @@ export const businessRoutes: FastifyPluginAsync<BusinessRouteOptions> = async (a
     const input = parseOrThrow(acceptInviteSchema, request.body ?? {});
     const userId = request.userId as string;
 
-    const invite = await Invite.findOne({
-      codeHash: hashCode(input.code),
-      usedAt: { $exists: false },
-      revokedAt: { $exists: false },
-      expiresAt: { $gt: new Date() },
-    });
+    // The code is claimed with one conditional update, so two people pasting it
+    // at the same moment cannot both succeed: only one update finds an unused
+    // invite, and the other gets the same 404 as any dead code.
+    const invite = await Invite.findOneAndUpdate(
+      {
+        codeHash: hashCode(input.code),
+        usedAt: { $exists: false },
+        revokedAt: { $exists: false },
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { usedAt: new Date(), usedBy: new Types.ObjectId(userId) } },
+      { new: false },
+    );
     if (!invite) {
       throw errors.notFound('That invite code is not valid or has expired');
     }
 
+    const releaseInvite = () =>
+      Invite.updateOne(
+        { _id: invite._id, usedBy: new Types.ObjectId(userId) },
+        { $unset: { usedAt: 1, usedBy: 1 } },
+      );
+
     const existing = await Membership.findOne({ userId, business: invite.business });
     if (existing) {
+      await releaseInvite();
       throw errors.conflict('You are already a member of that business');
     }
 
     const business = await Business.findById(invite.business);
     if (!business) {
+      await releaseInvite();
       throw errors.notFound('That invite code is not valid or has expired');
     }
 
-    invite.usedAt = new Date();
-    invite.usedBy = new Types.ObjectId(userId);
-    await invite.save();
-
-    await Membership.create({ userId, business: invite.business, role: invite.role });
+    try {
+      await Membership.create({ userId, business: invite.business, role: invite.role });
+    } catch (error) {
+      // Nothing was joined, so the code goes back to being unused.
+      await releaseInvite();
+      if ((error as { code?: number }).code === 11000) {
+        throw errors.conflict('You are already a member of that business');
+      }
+      throw error;
+    }
     await logActivity(
       { businessId: String(invite.business), userId, role: invite.role as Role },
       {

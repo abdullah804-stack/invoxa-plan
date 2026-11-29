@@ -1,7 +1,7 @@
 import { can, normalizeNameKey } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,15 +21,14 @@ import { FilterChip } from '../../src/components/FilterChip';
 import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { TextField } from '../../src/components/TextField';
+import { AiConsentCard, useAiConsent } from '../../src/components/AiConsent';
 import { errorMessage } from '../../src/lib/errors';
-import { readSecure, StorageKeys, writeSecure } from '../../src/lib/storage';
 import { useVoiceInput } from '../../src/lib/useVoiceInput';
 import { useVoiceRecording } from '../../src/lib/useVoiceRecording';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
 type DocType = 'invoice' | 'estimate' | 'credit_note';
-type Consent = 'loading' | 'needs' | 'given';
 
 const TYPE_OPTIONS: { value: DocType; label: string }[] = [
   { value: 'invoice', label: 'Invoice' },
@@ -59,7 +58,7 @@ export default function AiDraftScreen() {
   const ai = useAiDraft();
   const createDocument = useCreateDocument();
 
-  const [consent, setConsent] = useState<Consent>('loading');
+  const consent = useAiConsent();
   const [prompt, setPrompt] = useState('');
   const [docType, setDocType] = useState<DocType>('invoice');
   const [error, setError] = useState<string | null>(null);
@@ -87,21 +86,6 @@ export default function AiDraftScreen() {
   const turningIntoText = recorder.transcribing || transcribe.isPending;
   const voiceError =
     speech.error ?? recorder.error ?? (transcribe.isError ? errorMessage(transcribe.error) : null);
-
-  useEffect(() => {
-    let active = true;
-    void readSecure(StorageKeys.aiConsent).then((value) => {
-      if (active) setConsent(value === 'accepted' ? 'given' : 'needs');
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const acceptConsent = () => {
-    setConsent('given');
-    void writeSecure(StorageKeys.aiConsent, 'accepted');
-  };
 
   const run = async () => {
     setError(null);
@@ -188,21 +172,12 @@ export default function AiDraftScreen() {
                 Your role cannot use AI drafting. An owner or staff member can.
               </Text>
             </Card>
-          ) : consent === 'loading' ? (
+          ) : consent.state === 'loading' ? (
             <Card>
               <Text style={[styles.body, { color: colors.textMuted }]}>Loading…</Text>
             </Card>
-          ) : consent === 'needs' ? (
-            <Card style={styles.consentCard}>
-              <Text style={[styles.consentTitle, { color: colors.text }]}>Before you start</Text>
-              <Text style={[styles.body, { color: colors.textMuted }]}>
-                Your description is sent to the AI provider this server is set up with (Google
-                Gemini, Groq or DeepSeek). On a free tier that provider may use prompts to improve
-                its products. Invoxa never sends your client list, invoices, addresses or emails,
-                and email addresses and links you type are removed before sending.
-              </Text>
-              <Button title="I understand — continue" onPress={acceptConsent} />
-            </Card>
+          ) : consent.state === 'needs' ? (
+            <AiConsentCard onAccept={consent.accept} />
           ) : (
             <>
               <TextField
@@ -332,12 +307,6 @@ const styles = StyleSheet.create({
   },
   intro: {
     ...typeScale.body,
-  },
-  consentCard: {
-    gap: spacing.md,
-  },
-  consentTitle: {
-    ...typeScale.section,
   },
   body: {
     ...typeScale.body,

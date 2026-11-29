@@ -22,6 +22,8 @@ export interface StatementDocument {
   total: number;
   paid: number;
   balance: number;
+  /** Payment history, so the balance can be measured on a date, not just now. */
+  payments?: readonly { amount: number; paidAt: string }[];
 }
 
 export interface StatementRow {
@@ -51,10 +53,36 @@ export interface StatementInput {
   today: string;
 }
 
+/** A payment's calendar day; the stored value may be a date or a timestamp. */
+function paymentDay(paidAt: string): string {
+  return paidAt.slice(0, 10);
+}
+
+/** Paid strictly before `date`, which is what the opening balance needs. */
+function paidBefore(document: StatementDocument, date: string): number {
+  return (document.payments ?? [])
+    .filter((payment) => paymentDay(payment.paidAt) < date)
+    .reduce((total, payment) => total + payment.amount, 0);
+}
+
+/** Paid on or before `date`. A document with no payment history reports the
+ * paid total it carries, which is the most a statement can say about it. */
+function paidThrough(document: StatementDocument, date: string): number {
+  if (!document.payments) return document.paid;
+  return (document.payments ?? [])
+    .filter((payment) => paymentDay(payment.paidAt) <= date)
+    .reduce((total, payment) => total + payment.amount, 0);
+}
+
 export function buildStatement(input: StatementInput): StatementSection[] {
   const from = input.from ?? null;
   const to = input.to ?? null;
+  /** The period's last day; payments after it are not part of this statement. */
+  const cutoff = to ?? input.today;
   const sections = new Map<string, StatementSection>();
+  /** Money received inside the period, per currency, including payments on
+   * invoices that were issued before it. */
+  const received = new Map<string, number>();
 
   const sectionFor = (currency: string): StatementSection => {
     const existing = sections.get(currency);
@@ -78,31 +106,45 @@ export function buildStatement(input: StatementInput): StatementSection[] {
     if (!document.issueDate) continue;
 
     const section = sectionFor(document.currency);
+    const history = document.payments;
+    const addReceived = (amount: number) =>
+      received.set(document.currency, (received.get(document.currency) ?? 0) + amount);
 
-    // Anything issued before the period is summarised as the opening balance.
+    // Anything issued before the period is summarised as the opening balance,
+    // measured on the first day of the period: a payment taken after that day
+    // was received during the period and must not shrink the balance it started
+    // with. Without payment history, the current balance is the best guess and
+    // nothing can be dated into the period.
     if (from && document.issueDate < from) {
-      section.openingBalance += document.balance;
+      section.openingBalance += history
+        ? document.total - paidBefore(document, from)
+        : document.balance;
+      if (history) addReceived(paidThrough(document, cutoff) - paidBefore(document, from));
       continue;
     }
     if (to && document.issueDate > to) continue;
 
+    const paid = paidThrough(document, cutoff);
     section.rows.push({
       id: document.id,
       date: document.issueDate,
       number: document.number ?? 'Draft',
       dueDate: document.dueDate,
       total: document.total,
-      paid: document.paid,
-      balance: document.balance,
+      paid,
+      balance: document.total - paid,
     });
     section.billed += document.total;
-    section.paid += document.paid;
+    addReceived(history ? paid - (from ? paidBefore(document, from) : 0) : paid);
   }
 
   for (const section of sections.values()) {
     section.rows.sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
-    const change = section.rows.reduce((total, row) => total + row.balance, 0);
-    section.closingBalance = section.openingBalance + change;
+    section.paid = received.get(section.currency) ?? 0;
+    // Opening, plus what was billed, minus what was received during the period.
+    // A payment taken in the period lowers the closing balance even when the
+    // invoice it paid was issued before the period and has no row here.
+    section.closingBalance = section.openingBalance + section.billed - section.paid;
   }
 
   return [...sections.values()].sort((a, b) => a.currency.localeCompare(b.currency));

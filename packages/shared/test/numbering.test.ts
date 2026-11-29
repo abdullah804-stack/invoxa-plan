@@ -33,6 +33,13 @@ describe('document numbering', () => {
     expect(parseDocumentNumber('INV-42')).toBeNull();
   });
 
+  it('accepts a year or a dashed prefix without doubling the dash', () => {
+    expect(formatDocumentNumber('2026', 1)).toBe('2026-0001');
+    expect(formatDocumentNumber('AB-', 7)).toBe('AB-0007');
+    expect(parseDocumentNumber('2026-0001')).toEqual({ prefix: '2026', sequence: 1 });
+    expect(parseDocumentNumber('AB--0007')).toEqual({ prefix: 'AB-', sequence: 7 });
+  });
+
   it('never formats the same number twice for a sequence', () => {
     const numbers = new Set<string>();
     for (let sequence = 1; sequence <= 20; sequence += 1) {

@@ -573,8 +573,9 @@ export default function DocumentDetailScreen() {
                 onPress={() => router.push(`/document/preview?id=${document.id}`)}
               />
 
+              {/* Only a live invoice can be chased: a void one was cancelled. */}
               {document.docType === 'invoice' &&
-              document.status !== 'draft' &&
+              document.status === 'sent' &&
               document.totals.balance > 0 ? (
                 <Button title="Send reminder" variant="secondary" onPress={openReminder} />
               ) : null}

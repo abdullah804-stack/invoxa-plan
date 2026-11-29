@@ -227,10 +227,13 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
     expect(statement.status).toBe(200);
     expect(statement.body.client.name).toBe('Acme Studio');
     expect(statement.body.sections).toHaveLength(1);
+    // The 30,000 was paid today, inside the period, so it does not shrink the
+    // balance the period opened with: it lowers what is owed at the end.
     expect(statement.body.sections[0]).toMatchObject({
       currency: 'USD',
-      openingBalance: 50_000,
+      openingBalance: 80_000,
       billed: 20_000,
+      paid: 30_000,
       closingBalance: 70_000,
     });
     expect(statement.body.sections[0].rows).toHaveLength(1);
@@ -467,6 +470,31 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       .get('/api/v1/invoices?status=draft')
       .set(headersFor(owner));
     expect(drafts.body.documents).toHaveLength(1);
+  });
+
+  it('refuses a queued draft whose dates are impossible', async () => {
+    const response = await testApp
+      .request()
+      .post('/api/v1/sync/invoices')
+      .set(headersFor(owner))
+      .send({
+        invoices: [
+          {
+            document: {
+              clientUuid: `bad-dates-${randomSuffix()}`,
+              docType: 'invoice',
+              items: [{ description: 'Impossible', quantity: 1, unitPrice: 1000 }],
+              currency: 'USD',
+              issueDate: '2026-05-10',
+              dueDate: '2026-05-01',
+            },
+          },
+        ],
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.results[0].status).toBe('failed');
+    expect(response.body.results[0].message).toMatch(/due date/i);
   });
 
   it('returns 404, never 403, for another business’s statement', async () => {

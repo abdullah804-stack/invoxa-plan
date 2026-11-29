@@ -13,6 +13,8 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
+import { AppSync } from '../src/components/AppSync';
+import { PrivacyShield } from '../src/components/PrivacyShield';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
@@ -67,6 +69,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   return (
     <>
       <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+      <AppSync />
       <AppLockGate>
         <Stack
           screenOptions={{
@@ -99,6 +102,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="privacy" />
           <Stack.Screen name="account/delete" />
         </Stack>
+        <PrivacyShield />
       </AppLockGate>
     </>
   );

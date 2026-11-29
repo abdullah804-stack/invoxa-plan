@@ -126,6 +126,26 @@ describe('reminders', () => {
     expect(response.body.counts).toEqual({ overdue: 0, dueSoon: 1 });
   });
 
+  it('chases a part-paid invoice that is past its due date', async () => {
+    const partial = await issuedInvoice(testApp, owner, {
+      issueDate: addDays(today(), -20),
+      dueDate: addDays(today(), -3),
+    });
+    await testApp
+      .request()
+      .post(`/api/v1/invoices/${partial}/payments`)
+      .set(headersFor(owner))
+      .send({ amount: 10000, method: 'cash', paidAt: addDays(today(), -2) });
+
+    const response = await testApp.request().get('/api/v1/reminders').set(headersFor(owner));
+
+    // Part paid is exactly the state worth chasing, so it must not be skipped
+    // for not reading "overdue".
+    expect(response.body.counts.overdue).toBe(1);
+    expect(response.body.overdue[0].id).toBe(partial);
+    expect(response.body.overdue[0].balance).toBe(20000);
+  });
+
   it('lets a viewer read reminders but no one outside the business', async () => {
     const viewer = await registerAccount(testApp.request, { businessName: 'Viewer Remind' });
     const forbidden = await testApp

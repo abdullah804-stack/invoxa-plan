@@ -21,6 +21,7 @@ import {
   useScanReceipt,
   useUpdateExpense,
 } from '../../src/api/hooks';
+import { AiConsentCard, useAiConsent } from '../../src/components/AiConsent';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { FilterChip } from '../../src/components/FilterChip';
@@ -52,6 +53,9 @@ export default function ExpenseFormScreen() {
   const update = useUpdateExpense(id ?? '');
   const remove = useDeleteExpense();
   const scan = useScanReceipt();
+  // A receipt photo is sent to the AI provider, so the same notice as the
+  // drafting screen comes first.
+  const consent = useAiConsent();
 
   const currency = profile.data?.business.currency ?? 'USD';
 
@@ -83,6 +87,10 @@ export default function ExpenseFormScreen() {
   // The photo is read once and dropped; only these fields are kept.
   const scanPhoto = async () => {
     setScanNotice(null);
+    if (consent.state !== 'given') {
+      setScanNotice('Read the notice below and continue to scan a receipt.');
+      return;
+    }
     try {
       const image = await pickReceiptDataUrl();
       if (!image) return;
@@ -192,11 +200,13 @@ export default function ExpenseFormScreen() {
             </Card>
           ) : (
             <>
+              {consent.state === 'needs' ? <AiConsentCard onAccept={consent.accept} /> : null}
               <Button
                 title="Scan a receipt"
                 variant="secondary"
                 onPress={() => void scanPhoto()}
                 loading={scan.isPending}
+                disabled={consent.state !== 'given'}
               />
               {scanNotice ? (
                 <Text style={[styles.hint, { color: colors.textMuted }]}>{scanNotice}</Text>

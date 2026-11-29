@@ -8,6 +8,13 @@ import {
   taxModeSchema,
 } from './enums.js';
 import { discountSchema } from './lineItem.js';
+import { NUMBER_PREFIX_PATTERN } from '../numbering.js';
+
+/** A number prefix such as "INV", "2026" or "AB-"; see numbering.ts. */
+const numberPrefixSchema = z
+  .string()
+  .trim()
+  .regex(NUMBER_PREFIX_PATTERN, 'Use 1 to 12 uppercase letters, digits or dashes');
 
 /** Named tax rates such as "VAT 20%". Rates come from official tax pages. */
 export const taxPresetSchema = z.object({
@@ -37,21 +44,9 @@ export const brandingSchema = z.object({
 export type Branding = z.infer<typeof brandingSchema>;
 
 export const numberingSchema = z.object({
-  invoice: z
-    .string()
-    .trim()
-    .regex(/^[A-Z]{1,6}$/)
-    .default('INV'),
-  estimate: z
-    .string()
-    .trim()
-    .regex(/^[A-Z]{1,6}$/)
-    .default('EST'),
-  credit_note: z
-    .string()
-    .trim()
-    .regex(/^[A-Z]{1,6}$/)
-    .default('CN'),
+  invoice: numberPrefixSchema.default('INV'),
+  estimate: numberPrefixSchema.default('EST'),
+  credit_note: numberPrefixSchema.default('CN'),
 });
 
 export type Numbering = z.infer<typeof numberingSchema>;

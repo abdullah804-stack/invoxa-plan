@@ -28,6 +28,18 @@ export interface QueuedDraft {
    * draft stays queued until the user keeps the phone copy or discards it.
    */
   conflict?: QueuedConflict;
+  /**
+   * Set when the server rejected this draft for a reason the phone cannot fix on
+   * its own (a missing client, an expense already invoiced). It stays queued and
+   * is retried, and it is shown with its reason instead of waiting silently.
+   */
+  failure?: QueuedFailure;
+}
+
+/** Why the server refused a queued draft, so it never sits there unexplained. */
+export interface QueuedFailure {
+  message: string;
+  detectedAt: string;
 }
 
 /** What the server held when it refused the phone copy, so the user can compare. */
@@ -159,6 +171,23 @@ export async function setQueuedConflict(
       if (entry.clientUuid !== clientUuid) return entry;
       const { conflict: _previous, ...rest } = entry;
       return conflict ? { ...rest, conflict } : rest;
+    }),
+  );
+}
+
+/** Records — or clears — why a queued draft could not be sent. */
+export async function setQueuedFailure(
+  businessId: string,
+  clientUuid: string,
+  failure: QueuedFailure | null,
+): Promise<void> {
+  const queue = await readQueue(businessId);
+  await writeQueue(
+    businessId,
+    queue.map((entry) => {
+      if (entry.clientUuid !== clientUuid) return entry;
+      const { failure: _previous, ...rest } = entry;
+      return failure ? { ...rest, failure } : rest;
     }),
   );
 }

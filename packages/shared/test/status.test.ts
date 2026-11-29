@@ -69,6 +69,8 @@ describe('status derivation', () => {
   });
 
   it('a credit note has no overdue or expired state', () => {
+    // A credit note is money the business owes the client: a due date that has
+    // passed cannot make it late.
     expect(
       deriveStatus({
         docType: 'credit_note',
@@ -78,7 +80,7 @@ describe('status derivation', () => {
         dueDate: '2026-01-01',
         today: '2026-11-21',
       }),
-    ).toBe('overdue');
+    ).toBe('sent');
   });
 });
 

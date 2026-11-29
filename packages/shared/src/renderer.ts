@@ -281,7 +281,12 @@ export function renderInvoiceHtml(input: RenderInvoiceInput): string {
   }
   if (totals.tax > 0) {
     totalRows.push({
-      label: document.taxMode === 'included' ? labels.taxIncluded : labels.taxAdded,
+      label:
+        document.taxMode === 'exempt'
+          ? labels.taxExempt
+          : document.taxMode === 'included'
+            ? labels.taxIncluded
+            : labels.taxAdded,
       value: money(totals.tax),
     });
   }

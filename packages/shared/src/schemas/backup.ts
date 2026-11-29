@@ -7,6 +7,7 @@ import {
   expenseCategorySchema,
   paymentMethodSchema,
   storedDocumentStatusSchema,
+  taxModeSchema,
 } from './enums.js';
 import { recurringIntervalSchema } from './recurring.js';
 
@@ -102,7 +103,7 @@ export const backupDocumentSchema = z.object({
     .nullable()
     .optional(),
   taxRateBp: z.number().int().min(0).max(10000).default(0),
-  taxMode: z.enum(['added', 'included']).default('added'),
+  taxMode: taxModeSchema.default('added'),
   issueDate: isoDateSchema.optional(),
   dueDate: isoDateSchema.optional(),
   validUntil: isoDateSchema.optional(),
@@ -132,7 +133,7 @@ export const backupRecurringSchema = z.object({
     .nullable()
     .optional(),
   taxRateBp: z.number().int().min(0).max(10000).default(0),
-  taxMode: z.enum(['added', 'included']).default('added'),
+  taxMode: taxModeSchema.default('added'),
   notes: optionalText(2000),
   terms: optionalText(2000),
   interval: recurringIntervalSchema,

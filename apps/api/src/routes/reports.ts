@@ -108,6 +108,10 @@ export const reportRoutes: FastifyPluginAsync<ReportRouteOptions> = async (app, 
       }
 
       if (doc.status === 'void' || doc.status === 'draft') continue;
+      // Only an invoice is money the business billed. An estimate is a quote
+      // that may never be accepted, and a credit note reduces what is owed, so
+      // adding either to billed and outstanding inflates every dashboard total.
+      if (doc.docType !== 'invoice') continue;
 
       const currency = doc.currency;
       const summary = byCurrency.get(currency) ?? {
@@ -292,6 +296,12 @@ export const reportRoutes: FastifyPluginAsync<ReportRouteOptions> = async (app, 
           total: totals.total,
           paid: totals.paid,
           balance: totals.balance,
+          // The statement measures a balance on a date, so it needs the days
+          // the payments were taken, not just their sum.
+          payments: (doc.payments ?? []).map((payment) => ({
+            amount: payment.amount,
+            paidAt: payment.paidAt,
+          })),
         };
       }),
       from: query.from ?? null,

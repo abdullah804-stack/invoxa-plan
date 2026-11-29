@@ -12,7 +12,6 @@ import { ErrorState } from '../../src/components/States';
 import { useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { errorMessage } from '../../src/lib/errors';
-import { syncDueReminders } from '../../src/lib/reminders';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import type { CurrencySummary } from '../../src/api/types';
@@ -67,10 +66,6 @@ export default function DashboardScreen() {
   const reminders = useReminders();
   const runRecurring = useRunRecurring();
   const ranRecurring = useRef(false);
-
-  useEffect(() => {
-    void syncDueReminders(reminders.data);
-  }, [reminders.data]);
 
   useEffect(() => {
     if (ranRecurring.current || !activeRole || !can(activeRole, 'drafts:create')) return;

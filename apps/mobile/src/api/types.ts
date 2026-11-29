@@ -41,7 +41,7 @@ export interface Business {
   language: string;
   pageSize: 'A4' | 'LETTER';
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   dueDays: number;
   timeRounding: 'none' | '5' | '15';
   branding: Branding;
@@ -159,7 +159,7 @@ export interface DocumentRecord {
   currency: string;
   discount: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   issueDate: string | null;
   dueDate: string | null;
   validUntil: string | null;
@@ -258,7 +258,7 @@ export interface DocumentDraftBody {
   currency: string;
   discount?: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp?: number;
-  taxMode?: 'added' | 'included';
+  taxMode?: 'added' | 'included' | 'exempt';
   issueDate?: string;
   dueDate?: string;
   validUntil?: string;
@@ -280,7 +280,7 @@ export interface AiDraftSuggestion {
   items: AiDraftItem[];
   discount?: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp?: number;
-  taxMode?: 'added' | 'included';
+  taxMode?: 'added' | 'included' | 'exempt';
   notes?: string;
 }
 
@@ -339,7 +339,7 @@ export interface RecurringSchedule {
   items: DocumentLineItem[];
   discount: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   interval: 'weekly' | 'monthly' | 'yearly';
   intervalCount: number;
   startDate: string;

@@ -11,14 +11,19 @@ import type { ExpenseCategory } from './schemas/enums.js';
  * decimals in the invoice currency, not as formatted money, so a spreadsheet can
  * add the column up.
  *
- * A text cell that starts with = + @ or a dash-word is prefixed with an
- * apostrophe: a client called "=cmd|..." must never become a formula.
+ * A text cell that starts with = + @ or a dash is prefixed with an apostrophe: a
+ * client called "=cmd|..." must never become a formula. A leading dash is only
+ * kept bare when the whole cell is a plain negative amount, so "-12.50" stays a
+ * number while "-1+cmd" is defused.
  */
 
 export type CsvValue = string | number | null | undefined;
 
+const PLAIN_NUMBER = /^-?\d+(?:[.,]\d+)?$/;
+
 function safeText(text: string): string {
-  return /^[=+@\t\r]/.test(text) || /^-(?![0-9.,])/.test(text) ? `'${text}` : text;
+  const formula = /^[=+@\t\r]/.test(text) || (text.startsWith('-') && !PLAIN_NUMBER.test(text));
+  return formula ? `'${text}` : text;
 }
 
 export function csvEscape(value: CsvValue): string {

@@ -335,6 +335,24 @@ describe('documents, lifecycle and numbering', () => {
     expect(issuedInvoice.number).toBe('INV-0001');
   });
 
+  it('refuses to convert the same estimate twice', async () => {
+    const estimate = await createDocument(draftBody({ docType: 'estimate' }));
+    await issueDocument(String(estimate.id));
+
+    const first = await request()
+      .post(`/api/v1/invoices/${String(estimate.id)}/convert`)
+      .set(headersFor(owner))
+      .send({});
+    expect(first.status).toBe(201);
+
+    const second = await request()
+      .post(`/api/v1/invoices/${String(estimate.id)}/convert`)
+      .set(headersFor(owner))
+      .send({});
+    expect(second.status).toBe(409);
+    expect(second.body.error.message).toMatch(/already converted/i);
+  });
+
   it('applies a credit note up to the invoice balance and keeps the remainder', async () => {
     const client = await createClient('Acme Ltd');
     const invoiceDraft = await createDocument(draftBody({ clientId: client.id, taxRateBp: 1000 }));
@@ -460,6 +478,12 @@ describe('documents, lifecycle and numbering', () => {
     await issueDocument(String(overdueDraft.id), { issueDate: '2020-01-01' });
 
     await createDocument(draftBody({ docType: 'estimate' }));
+    // An issued estimate is only a quote and an issued credit note reduces what
+    // is owed; neither is money billed, so neither may change these totals.
+    const issuedEstimate = await createDocument(draftBody({ docType: 'estimate' }));
+    await issueDocument(String(issuedEstimate.id));
+    const credit = await createDocument(draftBody({ docType: 'credit_note' }));
+    await issueDocument(String(credit.id));
 
     const response = await request().get('/api/v1/reports/summary').set(headersFor(owner));
 

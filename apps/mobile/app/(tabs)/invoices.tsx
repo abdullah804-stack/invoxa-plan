@@ -112,7 +112,11 @@ export default function InvoicesScreen() {
 
   const offlineCount = offline.data?.length ?? 0;
   const conflictCount = (offline.data ?? []).filter((item) => item.conflict).length;
-  const waitingCount = offlineCount - conflictCount;
+  // Drafts the server refused outright are shown too, not left in the queue
+  // without an explanation.
+  const failureCount = (offline.data ?? []).filter((item) => item.failure).length;
+  const needsReview = conflictCount + failureCount;
+  const waitingCount = offlineCount - needsReview;
 
   const showNotice = useCallback((message: string) => {
     setNotice(message);
@@ -209,16 +213,16 @@ export default function InvoicesScreen() {
                 {offlineCount} draft{offlineCount === 1 ? '' : 's'} saved on this phone
               </Text>
               <Text style={[styles.offlineNote, { color: colors.textMuted }]}>
-                {conflictCount > 0
-                  ? `${conflictCount} need${conflictCount === 1 ? 's' : ''} your decision: keep the phone copy or discard it.`
+                {needsReview > 0
+                  ? `${needsReview} need${needsReview === 1 ? 's' : ''} your attention: keep the phone copy, retry it or discard it.`
                   : 'They sync when you are back online. Nothing is lost.'}
               </Text>
             </View>
             <View style={styles.offlineActions}>
-              {conflictCount > 0 ? (
+              {needsReview > 0 ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Review ${conflictCount} draft conflict${conflictCount === 1 ? '' : 's'}`}
+                  accessibilityLabel={`Review ${needsReview} draft${needsReview === 1 ? '' : 's'} saved on this phone`}
                   onPress={() => router.push('/drafts/conflicts')}
                   hitSlop={8}
                 >

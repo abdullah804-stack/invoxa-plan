@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { Types } from 'mongoose';
-import { syncInvoicesRequestSchema, type DocumentInput } from '@invoxa/shared';
+import { dueDateIsValid, syncInvoicesRequestSchema, type DocumentInput } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
 import { Client } from '../models/client.js';
 import { Document } from '../models/document.js';
+import { Expense } from '../models/expense.js';
+import { Project } from '../models/project.js';
 import { scoped } from '../scoped.js';
 import {
   applyTotals,
@@ -16,7 +18,7 @@ import {
   type DocumentDocument,
 } from '../services/documents.js';
 import { logActivity } from '../services/activity.js';
-import { requireAction, resolveTenant } from '../tenant.js';
+import { requireAction, resolveTenant, type TenantContext } from '../tenant.js';
 import { parseOrThrow } from '../validation.js';
 
 interface SyncRouteOptions {
@@ -41,6 +43,87 @@ function hasConflict(existing: DocumentDocument, base: string | null | undefined
   if (!base) return false;
   const serverUpdatedAt = existing.updatedAt?.toISOString();
   return Boolean(serverUpdatedAt && serverUpdatedAt !== base);
+}
+
+/**
+ * Sync saves the same draft an online save would, so it checks the same things:
+ * the dates, the project its lines bill and the expenses they carry. A problem
+ * is reported for that one item, never for the whole queue.
+ */
+async function validateSyncedDraft(
+  context: TenantContext,
+  input: DocumentInput,
+  clientId: string | null,
+  documentId: string | null,
+): Promise<Types.ObjectId[]> {
+  if (input.issueDate && input.dueDate && !dueDateIsValid(input.issueDate, input.dueDate)) {
+    throw new Error('Due date cannot be before the issue date');
+  }
+  if (input.issueDate && input.validUntil && input.validUntil < input.issueDate) {
+    throw new Error('Valid-until date cannot be before the issue date');
+  }
+
+  if (input.projectId) {
+    if (!Types.ObjectId.isValid(input.projectId)) {
+      throw new Error('That project could not be found');
+    }
+    const project = await scoped(Project, context).findById(input.projectId);
+    if (!project) {
+      throw new Error('That project could not be found');
+    }
+    if (project.currency !== input.currency) {
+      throw new Error(`This project bills in ${project.currency}`);
+    }
+    if (project.clientId && clientId && String(project.clientId) !== clientId) {
+      throw new Error('This project belongs to another client');
+    }
+  }
+
+  const ids = [...new Set(input.items.flatMap((item) => item.expenseIds ?? []))];
+  if (ids.length === 0) return [];
+  if (ids.some((id) => !Types.ObjectId.isValid(id))) {
+    throw new Error('One of the billed expenses could not be found');
+  }
+
+  const expenses = (await scoped(Expense, context).find(
+    { _id: { $in: ids } },
+    ids.length,
+  )) as unknown as Array<{
+    _id: Types.ObjectId;
+    billable?: boolean;
+    currency: string;
+    billedDocumentId?: Types.ObjectId | null;
+  }>;
+  if (expenses.length !== ids.length) {
+    throw new Error('One of the billed expenses could not be found');
+  }
+
+  for (const expense of expenses) {
+    if (!expense.billable) {
+      throw new Error('Only billable expenses can go on an invoice');
+    }
+    if (expense.currency !== input.currency) {
+      throw new Error(`That expense is in ${expense.currency}`);
+    }
+    if (expense.billedDocumentId && String(expense.billedDocumentId) !== String(documentId ?? '')) {
+      throw new Error('That expense is already on another invoice');
+    }
+  }
+
+  return expenses.map((expense) => expense._id);
+}
+
+/** The expenses a draft bills are marked, so a second draft cannot bill them. */
+async function markExpensesBilled(
+  business: unknown,
+  documentId: unknown,
+  ids: Types.ObjectId[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  await Expense.updateMany(
+    { business, _id: { $in: ids } },
+    { $set: { billedDocumentId: documentId } },
+  );
 }
 
 function draftFields(input: DocumentInput) {
@@ -156,6 +239,13 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
           continue;
         }
 
+        const expenseIds = await validateSyncedDraft(
+          context,
+          input,
+          client ? String(client._id) : null,
+          existing ? String(existing._id) : null,
+        );
+
         const fields = draftFields(input);
 
         if (existing && existing.status === 'draft') {
@@ -181,6 +271,7 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
           applyTotals(existing);
           await existing.save();
+          await markExpensesBilled(existing.business, existing._id, expenseIds);
           results.push({
             status: 'updated',
             clientUuid: input.clientUuid,
@@ -208,6 +299,7 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
         applyTotals(created);
         await created.save();
+        await markExpensesBilled(created.business, created._id, expenseIds);
         results.push({
           status: 'created',
           clientUuid: input.clientUuid,

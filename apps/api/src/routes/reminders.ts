@@ -56,7 +56,12 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
       if (totals.balance <= 0 || !doc.dueDate) continue;
 
       const shownStatus = shownStatusFor(doc, today);
-      if (shownStatus !== 'overdue' && shownStatus !== 'sent') continue;
+      // Part-paid invoices are exactly the ones worth chasing, so they are not
+      // skipped: a partial invoice keeps "part paid" as its shown status even
+      // when it is late, so lateness is read from the due date here.
+      if (shownStatus !== 'overdue' && shownStatus !== 'sent' && shownStatus !== 'partial')
+        continue;
+      const late = doc.dueDate < today;
 
       const item = {
         id: String(doc._id),
@@ -69,7 +74,7 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
         daysUntilDue: daysBetween(today, doc.dueDate),
       };
 
-      if (shownStatus === 'overdue') {
+      if (shownStatus === 'overdue' || late) {
         overdue.push(item);
       } else if (doc.dueDate <= horizon) {
         dueSoon.push(item);

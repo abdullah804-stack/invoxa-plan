@@ -188,7 +188,13 @@ export function renderReceiptHtml(input: ReceiptRenderInput): string {
       }
       ${
         totals.tax > 0
-          ? `<div><span>${document.taxMode === 'included' ? labels.taxIncluded : labels.taxAdded}</span><span>${escapeHtml(money(totals.tax))}</span></div>`
+          ? `<div><span>${
+              document.taxMode === 'exempt'
+                ? labels.taxExempt
+                : document.taxMode === 'included'
+                  ? labels.taxIncluded
+                  : labels.taxAdded
+            }</span><span>${escapeHtml(money(totals.tax))}</span></div>`
           : ''
       }
       <div class="grand"><span>${labels.total}</span><span>${escapeHtml(money(totals.total))}</span></div>

@@ -87,6 +87,7 @@ const DISCOUNT_OPTIONS: { value: DiscountType; label: string }[] = [
 const TAX_OPTIONS: { value: TaxMode; label: string }[] = [
   { value: 'added', label: 'Added' },
   { value: 'included', label: 'Included' },
+  { value: 'exempt', label: 'Exempt' },
 ];
 
 const REFINE_TONES = [
@@ -819,9 +820,11 @@ export default function DocumentEditorScreen() {
                   keyboardType="decimal-pad"
                   error={errors['taxRate']}
                   hint={
-                    taxMode === 'included'
-                      ? 'Prices already include tax; the tax is taken out of the total.'
-                      : 'Tax is added on top of the discounted subtotal.'
+                    taxMode === 'exempt'
+                      ? 'No tax is charged on this document, whatever the rate says.'
+                      : taxMode === 'included'
+                        ? 'Prices already include tax; the tax is taken out of the total.'
+                        : 'Tax is added on top of the discounted subtotal.'
                   }
                 />
                 {(profile.data?.business.taxPresets.length ?? 0) > 0 ? (

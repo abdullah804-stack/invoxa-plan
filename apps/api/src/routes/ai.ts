@@ -30,6 +30,10 @@ interface AiRouteOptions {
 /**
  * One shared daily cap for everything the assistant does, so drafting and
  * receipt scanning cannot double the free tier. A failed call is refunded.
+ *
+ * The cap belongs to the person, not to one business: a user who works in two
+ * businesses has the same daily allowance in each, so usage is counted across
+ * every business of theirs for the day.
  */
 async function takeAiUse(
   request: FastifyRequest,
@@ -37,21 +41,27 @@ async function takeAiUse(
   businessId: string,
   userId: string,
 ): Promise<{ used: number; refund: () => Promise<void> }> {
-  const filter = {
-    business: new Types.ObjectId(businessId),
-    user: new Types.ObjectId(userId),
-    day: requestToday(request),
-  };
+  const user = new Types.ObjectId(userId);
+  const day = requestToday(request);
+
   const usage = await AiUsage.findOneAndUpdate(
-    filter,
+    { business: new Types.ObjectId(businessId), user, day },
     { $inc: { count: 1 } },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   );
-  const used = usage?.count ?? 1;
+  if (!usage) {
+    throw new AppError('AI_FAILED', 'The assistant usage counter could not be read.');
+  }
+
+  const totals = await AiUsage.aggregate<{ count: number }>([
+    { $match: { user, day } },
+    { $group: { _id: null, count: { $sum: '$count' } } },
+  ]);
+  const used = totals[0]?.count ?? usage.count;
 
   if (used > config.aiDailyLimit) {
     // Do not leave the counter above the cap.
-    await AiUsage.updateOne(filter, { $inc: { count: -1 } });
+    await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
     throw new AppError(
       'AI_QUOTA',
       `You have used all ${config.aiDailyLimit} AI requests for today. Try again tomorrow.`,
@@ -61,7 +71,7 @@ async function takeAiUse(
   return {
     used,
     refund: async () => {
-      await AiUsage.updateOne(filter, { $inc: { count: -1 } });
+      await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
     },
   };
 }
