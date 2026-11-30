@@ -6,6 +6,8 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { useClients } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { FilterChip } from '../../src/components/FilterChip';
+import { PageHeader } from '../../src/components/PageHeader';
+import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState, ErrorState } from '../../src/components/States';
@@ -38,6 +40,13 @@ function ClientRow({ client, onPress }: { client: Client; onPress: () => void })
         pressed ? styles.pressed : null,
       ]}
     >
+      <View
+        style={[styles.avatar, { backgroundColor: colors.accentSoft, borderColor: colors.border }]}
+      >
+        <Text style={[styles.avatarText, { color: colors.text }]}>
+          {client.name.trim().slice(0, 1).toUpperCase()}
+        </Text>
+      </View>
       <View style={styles.rowText}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {client.name}
@@ -79,20 +88,26 @@ export default function ClientsScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: colors.text }]}>Clients</Text>
-          {canWrite ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add a client"
-              onPress={() => router.push('/client/new')}
-              style={[styles.addButton, { backgroundColor: colors.accent }]}
-            >
-              <Ionicons name="add" size={18} color={colors.onAccent} />
-              <Text style={[styles.addLabel, { color: colors.onAccent }]}>Add</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <Reveal>
+          <PageHeader
+            eyebrow="People"
+            title="Clients"
+            icon="people-outline"
+            action={
+              canWrite ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a client"
+                  onPress={() => router.push('/client/new')}
+                  style={[styles.addButton, { backgroundColor: colors.inverse }]}
+                >
+                  <Ionicons name="add" size={16} color={colors.onInverse} />
+                  <Text style={[styles.addLabel, { color: colors.onInverse }]}>Add</Text>
+                </Pressable>
+              ) : null
+            }
+          />
+        </Reveal>
 
         <TextField
           value={search}
@@ -169,14 +184,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     gap: spacing.md,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: {
-    ...typeScale.display,
-  },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -214,6 +221,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
+  },
+  avatar: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    ...typeScale.bodyStrong,
   },
   rowText: {
     flex: 1,

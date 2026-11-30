@@ -9,6 +9,9 @@ import { useProfile, useUpdateProfile } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
+import { IconTile } from '../../src/components/IconTile';
+import { PageHeader } from '../../src/components/PageHeader';
+import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { TextField } from '../../src/components/TextField';
@@ -290,7 +293,9 @@ export default function SettingsScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
+        <Reveal>
+          <PageHeader eyebrow="Workspace" title="Settings" icon="options-outline" />
+        </Reveal>
 
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Business</Text>
@@ -446,13 +451,14 @@ export default function SettingsScreen() {
               onPress={() => router.push('/business/team')}
             >
               <View style={styles.row}>
+                <IconTile name="people-outline" size={36} />
                 <View style={styles.rowText}>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>Team & roles</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
                     Invite staff or viewers, change roles, transfer ownership.
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
               </View>
             </Pressable>
             {canReadActivity ? (
@@ -465,13 +471,14 @@ export default function SettingsScreen() {
                   { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md },
                 ]}
               >
+                <IconTile name="pulse-outline" size={36} />
                 <View style={styles.rowText}>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>Activity log</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
                     Who issued, recorded and changed what.
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
               </Pressable>
             ) : null}
             <Pressable
@@ -483,13 +490,14 @@ export default function SettingsScreen() {
                 { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md },
               ]}
             >
+              <IconTile name="grid-outline" size={36} />
               <View style={styles.rowText}>
                 <Text style={[styles.rowTitle, { color: colors.text }]}>Businesses</Text>
                 <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
                   Switch, create another, or join with an invite code.
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </Pressable>
           </Card>
         </View>
@@ -663,6 +671,7 @@ export default function SettingsScreen() {
             >
               <Card style={styles.card}>
                 <View style={styles.row}>
+                  <IconTile name="repeat-outline" size={36} />
                   <View style={styles.rowText}>
                     <Text style={[styles.rowTitle, { color: colors.text }]}>
                       Recurring invoices
@@ -671,7 +680,7 @@ export default function SettingsScreen() {
                       Repeat an invoice and manage its schedule.
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                 </View>
               </Card>
             </Pressable>
@@ -688,6 +697,7 @@ export default function SettingsScreen() {
                 onPress={() => router.push('/backup')}
               >
                 <View style={styles.row}>
+                  <IconTile name="cloud-upload-outline" size={36} />
                   <View style={styles.rowText}>
                     <Text style={[styles.rowTitle, { color: colors.text }]}>
                       Backup &amp; restore
@@ -696,7 +706,7 @@ export default function SettingsScreen() {
                       Export this business as JSON, or merge a file back in.
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                 </View>
               </Pressable>
             ) : null}
@@ -711,13 +721,14 @@ export default function SettingsScreen() {
                   : null,
               ]}
             >
+              <IconTile name="shield-checkmark-outline" size={36} />
               <View style={styles.rowText}>
                 <Text style={[styles.rowTitle, { color: colors.text }]}>Privacy notice</Text>
                 <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
                   What is stored, what Gemini sees, and what stays on your phone.
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -728,7 +739,7 @@ export default function SettingsScreen() {
                 { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md },
               ]}
             >
-              <View style={styles.rowText}>
+              <View style={[styles.rowText, styles.dangerRowText]}>
                 <Text style={[styles.rowTitle, { color: colors.danger }]}>Delete account</Text>
                 <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
                   Remove your account and the businesses only you own.
@@ -791,9 +802,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingBottom: spacing.xxl,
   },
-  title: {
-    ...typeScale.display,
-  },
   section: {
     gap: spacing.sm,
   },
@@ -816,6 +824,9 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     ...typeScale.bodyStrong,
+  },
+  dangerRowText: {
+    paddingLeft: 2,
   },
   rowSubtitle: {
     ...typeScale.small,

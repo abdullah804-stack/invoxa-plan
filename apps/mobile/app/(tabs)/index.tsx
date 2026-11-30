@@ -6,6 +6,8 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { DocumentRow } from '../../src/components/DocumentRow';
+import { IconTile } from '../../src/components/IconTile';
+import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { Skeleton, SkeletonRows } from '../../src/components/Skeleton';
 import { ErrorState } from '../../src/components/States';
@@ -23,38 +25,84 @@ function greeting(): string {
   return 'Good evening';
 }
 
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+function QuickTile({
+  icon,
+  title,
+  hint,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  hint: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${hint}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.tile,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <IconTile name={icon} size={38} />
+      <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
+        {title}
+      </Text>
+      <Text style={[styles.tileHint, { color: colors.textMuted }]} numberOfLines={2}>
+        {hint}
+      </Text>
+    </Pressable>
+  );
+}
+
 function CurrencyCard({ summary }: { summary: CurrencySummary }) {
   const { colors } = useTheme();
 
   const stats = [
-    { label: 'Billed', value: summary.billed, tone: colors.text },
-    { label: 'Paid', value: summary.paid, tone: colors.success },
-    {
-      label: 'Overdue',
-      value: summary.overdue,
-      tone: summary.overdue > 0 ? colors.danger : colors.textMuted,
-    },
+    { label: 'Billed', value: summary.billed },
+    { label: 'Paid', value: summary.paid },
+    { label: 'Overdue', value: summary.overdue },
   ];
 
   return (
-    <Card style={styles.currencyCard}>
-      <Text style={[styles.cardCaption, { color: colors.textMuted }]}>
-        Outstanding · {summary.currency}
-      </Text>
-      <Text style={[styles.outstanding, { color: colors.text }]}>
-        {formatMoney(summary.outstanding, summary.currency)}
-      </Text>
-      <View style={[styles.statsRow, { borderTopColor: colors.border }]}>
+    <View style={[styles.hero, { backgroundColor: colors.inverse }]}>
+      <View style={styles.heroTop}>
+        <View style={styles.heroText}>
+          <Text style={[typeScale.eyebrow, { color: colors.inverseMuted }]}>
+            Outstanding · {summary.currency}
+          </Text>
+          <Text
+            style={[styles.heroAmount, { color: colors.onInverse }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            {formatMoney(summary.outstanding, summary.currency)}
+          </Text>
+        </View>
+        <IconTile name="trending-up-outline" inverse />
+      </View>
+      <View style={[styles.heroStats, { borderTopColor: colors.inverseBorder }]}>
         {stats.map((stat) => (
           <View key={stat.label} style={styles.stat}>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>{stat.label}</Text>
-            <Text style={[styles.statValue, { color: stat.tone }]} numberOfLines={1}>
+            <Text style={[typeScale.eyebrow, { color: colors.inverseMuted }]}>{stat.label}</Text>
+            <Text style={[styles.statValue, { color: colors.onInverse }]} numberOfLines={1}>
               {formatMoney(stat.value, summary.currency)}
             </Text>
           </View>
         ))}
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -82,6 +130,8 @@ export default function DashboardScreen() {
     ? Object.values(data.counts).reduce((sum, count) => sum + count, 0)
     : 0;
   const hasDocuments = totalDocuments > 0;
+  const canCreate = activeRole ? can(activeRole, 'drafts:create') : false;
+  const canUseAi = activeRole ? can(activeRole, 'ai:use') : false;
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -96,36 +146,56 @@ export default function DashboardScreen() {
           />
         }
       >
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={[styles.greeting, { color: colors.textMuted }]}>
-              {greeting()}, {firstName}
-            </Text>
-            <Text style={[styles.businessName, { color: colors.text }]} numberOfLines={1}>
-              {businessName}
-            </Text>
+        <Reveal>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
+                {greeting()}, {firstName}
+              </Text>
+              <Text style={[styles.businessName, { color: colors.text }]} numberOfLines={1}>
+                {businessName}
+              </Text>
+            </View>
+            <View style={[styles.avatar, { backgroundColor: colors.inverse }]}>
+              <Text style={[styles.avatarText, { color: colors.onInverse }]}>
+                {businessName.slice(0, 1).toUpperCase()}
+              </Text>
+            </View>
           </View>
-          <View style={[styles.avatar, { backgroundColor: colors.accentSoft }]}>
-            <Text style={[styles.avatarText, { color: colors.accent }]}>
-              {businessName.slice(0, 1).toUpperCase()}
-            </Text>
-          </View>
-        </View>
+        </Reveal>
 
-        {/* The two things this app is for, always one tap away. */}
-        <View style={styles.quickActions}>
-          <Button
-            title="New invoice"
-            onPress={() => router.push('/document/new?docType=invoice')}
-            style={styles.quickAction}
-          />
-          <Button
-            title="Describe it"
-            variant="secondary"
-            onPress={() => router.push('/document/ai')}
-            style={styles.quickAction}
-          />
-        </View>
+        <Reveal delay={60}>
+          <View style={styles.tiles}>
+            {canCreate ? (
+              <QuickTile
+                icon="add"
+                title="New invoice"
+                hint="Build it step by step"
+                onPress={() => router.push('/document/new?docType=invoice')}
+              />
+            ) : null}
+            {canUseAi ? (
+              <QuickTile
+                icon="sparkles-outline"
+                title="Describe it"
+                hint="One sentence is enough"
+                onPress={() => router.push('/document/ai')}
+              />
+            ) : null}
+            <QuickTile
+              icon="wallet-outline"
+              title="Expenses"
+              hint="Costs and receipts"
+              onPress={() => router.push('/expenses')}
+            />
+            <QuickTile
+              icon="stats-chart-outline"
+              title="Reports"
+              hint="Cash flow, aging, tax"
+              onPress={() => router.push('/reports')}
+            />
+          </View>
+        </Reveal>
 
         {reminders.data && reminders.data.counts.overdue + reminders.data.counts.dueSoon > 0 ? (
           <Pressable
@@ -133,22 +203,28 @@ export default function DashboardScreen() {
             accessibilityLabel="Open invoices that need a reminder"
             onPress={() => router.push('/invoices')}
           >
-            <Card style={styles.reminderCard}>
-              <View style={styles.reminderTop}>
-                <Ionicons name="notifications-outline" size={18} color={colors.accent} />
+            <View
+              style={[
+                styles.reminderCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <IconTile name="notifications-outline" size={36} />
+              <View style={styles.reminderText}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Needs a nudge</Text>
+                <Text style={[styles.note, { color: colors.textMuted }]}>
+                  {reminders.data.counts.overdue} overdue · {reminders.data.counts.dueSoon} due soon
+                  {reminders.data.settings.enabled ? ' · reminders on this phone' : ''}
+                </Text>
               </View>
-              <Text style={[styles.reminderText, { color: colors.textMuted }]}>
-                {reminders.data.counts.overdue} overdue · {reminders.data.counts.dueSoon} due soon
-                {reminders.data.settings.enabled ? ' · reminders on this phone' : ''}
-              </Text>
-            </Card>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </View>
           </Pressable>
         ) : null}
 
         {summary.isLoading ? (
           <View style={styles.loading}>
-            <Skeleton height={132} />
+            <Skeleton height={168} />
             <Skeleton height={22} width="45%" />
             <SkeletonRows rows={3} />
           </View>
@@ -174,10 +250,12 @@ export default function DashboardScreen() {
                 3. Preview the PDF, then share it or send it by email.
               </Text>
             </View>
-            <Button
-              title="Create your first invoice"
-              onPress={() => router.push('/document/new?docType=invoice')}
-            />
+            {canCreate ? (
+              <Button
+                title="Create your first invoice"
+                onPress={() => router.push('/document/new?docType=invoice')}
+              />
+            ) : null}
             <Text style={[styles.note, { color: colors.textMuted }]}>
               In a hurry? Tap Describe it and write one sentence, such as “3 days of design at 450
               for Acme”. Your logo and address can wait: Settings → Edit.
@@ -187,11 +265,13 @@ export default function DashboardScreen() {
           <>
             {data.currencies.length > 0 ? (
               <>
-                <View style={styles.currencies}>
-                  {data.currencies.map((currency) => (
-                    <CurrencyCard key={currency.currency} summary={currency} />
-                  ))}
-                </View>
+                <Reveal delay={100}>
+                  <View style={styles.currencies}>
+                    {data.currencies.map((currency) => (
+                      <CurrencyCard key={currency.currency} summary={currency} />
+                    ))}
+                  </View>
+                </Reveal>
                 <Text style={[styles.note, { color: colors.textMuted }]}>
                   Totals are per currency and are never added together.
                 </Text>
@@ -209,7 +289,7 @@ export default function DashboardScreen() {
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Text style={[styles.sectionTitle, { color: colors.text }]}>Due soon</Text>
-                  <Text style={[styles.sectionCount, { color: colors.textMuted }]}>
+                  <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
                     {data.counts.overdue} overdue
                   </Text>
                 </View>
@@ -234,7 +314,7 @@ export default function DashboardScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent</Text>
-                <Ionicons name="time-outline" size={18} color={colors.textMuted} />
+                <Ionicons name="time-outline" size={16} color={colors.textMuted} />
               </View>
               {data.recent.length === 0 ? (
                 <Card style={styles.listCard}>
@@ -262,20 +342,6 @@ export default function DashboardScreen() {
             </View>
           </>
         )}
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open reports"
-          onPress={() => router.push('/reports')}
-          style={styles.reportsRow}
-        >
-          <Ionicons name="stats-chart-outline" size={18} color={colors.accent} />
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Reports</Text>
-          <Text style={[styles.note, styles.reportsHint, { color: colors.textMuted }]}>
-            Cash flow, aging, tax, CSV
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </Pressable>
       </ScrollView>
     </Screen>
   );
@@ -296,21 +362,38 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  greeting: {
-    ...typeScale.small,
-  },
   businessName: {
     ...typeScale.title,
   },
   avatar: {
     width: 44,
     height: 44,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     ...typeScale.section,
+  },
+  tiles: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  tile: {
+    width: '48.4%',
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+    minHeight: 116,
+  },
+  tileTitle: {
+    ...typeScale.bodyStrong,
+    marginTop: 2,
+  },
+  tileHint: {
+    ...typeScale.small,
   },
   loading: {
     gap: spacing.lg,
@@ -318,45 +401,38 @@ const styles = StyleSheet.create({
   currencies: {
     gap: spacing.md,
   },
-  currencyCard: {
+  hero: {
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    gap: spacing.lg,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  heroText: {
+    flex: 1,
     gap: spacing.xs,
   },
-  cardCaption: {
-    ...typeScale.small,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  outstanding: {
+  heroAmount: {
     ...typeScale.money,
   },
-  statsRow: {
+  heroStats: {
     flexDirection: 'row',
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.md,
-    marginTop: spacing.sm,
     gap: spacing.sm,
   },
   stat: {
     flex: 1,
-    gap: 2,
-  },
-  statLabel: {
-    ...typeScale.tiny,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    gap: 3,
   },
   statValue: {
     ...typeScale.bodyStrong,
   },
   note: {
     ...typeScale.small,
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  quickAction: {
-    flex: 1,
   },
   startCard: {
     gap: spacing.md,
@@ -367,28 +443,17 @@ const styles = StyleSheet.create({
   startStep: {
     ...typeScale.body,
   },
-  reportsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  reportsHint: {
-    flex: 1,
-    textAlign: 'right',
-  },
   reminderCard: {
-    gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  reminderTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
   },
   reminderText: {
-    ...typeScale.small,
+    flex: 1,
+    gap: 2,
   },
   section: {
     gap: spacing.sm,
@@ -401,15 +466,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typeScale.section,
   },
-  sectionCount: {
-    ...typeScale.small,
-  },
   listCard: {
     padding: 0,
     overflow: 'hidden',
   },
   separator: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   emptyLine: {
     ...typeScale.body,

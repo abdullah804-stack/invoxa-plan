@@ -1,7 +1,7 @@
 /**
- * Design tokens. One palette pair (light and dark) from the plan's "Paper and
- * Sage" scheme, one spacing scale and one type scale, so screens never invent
- * values. The brand colour itself comes from the business profile, not from here.
+ * Design tokens. One monochrome palette pair (white on black, black on white),
+ * one spacing scale and one type scale, so screens never invent values. The
+ * brand colour for the documents themselves comes from the business profile.
  */
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -25,46 +25,60 @@ export interface Palette {
   successSoft: string;
   skeleton: string;
   overlay: string;
+  /** Inverse surface used for hero cards: black in light mode, white in dark. */
+  inverse: string;
+  onInverse: string;
+  inverseMuted: string;
+  /** Hairline on an inverse surface, faint enough not to glare on a hero. */
+  inverseBorder: string;
 }
 
 export const palettes: Record<ResolvedTheme, Palette> = {
   light: {
-    background: '#FAF8F2',
+    background: '#FFFFFF',
     surface: '#FFFFFF',
-    surfaceMuted: '#F1EEE4',
-    border: '#E3DFD2',
-    text: '#16211C',
-    textMuted: '#5C6B63',
-    accent: '#1F5F4A',
-    accentSoft: '#E4EFE8',
+    surfaceMuted: '#F4F4F4',
+    border: '#E5E5E5',
+    text: '#0A0A0A',
+    textMuted: '#6B6B6B',
+    accent: '#0A0A0A',
+    accentSoft: '#F2F2F2',
     onAccent: '#FFFFFF',
     danger: '#B3261E',
-    dangerSoft: '#F8E3E0',
-    warning: '#8A5A00',
-    warningSoft: '#F7EDD5',
-    success: '#1F5F4A',
-    successSoft: '#E4EFE8',
-    skeleton: '#E9E5D9',
-    overlay: 'rgba(22, 33, 28, 0.45)',
+    dangerSoft: '#F9E9E7',
+    warning: '#7A5B00',
+    warningSoft: '#F8F2DC',
+    success: '#0A0A0A',
+    successSoft: '#F2F2F2',
+    skeleton: '#EDEDED',
+    overlay: 'rgba(10, 10, 10, 0.55)',
+    inverse: '#0A0A0A',
+    onInverse: '#FFFFFF',
+    inverseMuted: 'rgba(255, 255, 255, 0.62)',
+    inverseBorder: 'rgba(255, 255, 255, 0.16)',
   },
   dark: {
-    background: '#101713',
-    surface: '#17211C',
-    surfaceMuted: '#1E2A24',
-    border: '#2C3A33',
-    text: '#F3F1E9',
-    textMuted: '#A6B3AB',
-    accent: '#5FBF9B',
-    accentSoft: '#1E3A2F',
-    onAccent: '#08221A',
-    danger: '#FF8A80',
-    dangerSoft: '#3A1E1C',
-    warning: '#E5C07B',
-    warningSoft: '#33280F',
-    success: '#5FBF9B',
-    successSoft: '#1E3A2F',
-    skeleton: '#243029',
-    overlay: 'rgba(0, 0, 0, 0.6)',
+    background: '#000000',
+    surface: '#0B0B0B',
+    surfaceMuted: '#151515',
+    border: '#262626',
+    text: '#FAFAFA',
+    textMuted: '#9A9A9A',
+    accent: '#FAFAFA',
+    accentSoft: '#1C1C1C',
+    onAccent: '#0A0A0A',
+    danger: '#FF7A70',
+    dangerSoft: '#2A1412',
+    warning: '#E8C877',
+    warningSoft: '#2A2410',
+    success: '#FAFAFA',
+    successSoft: '#1C1C1C',
+    skeleton: '#1A1A1A',
+    overlay: 'rgba(0, 0, 0, 0.72)',
+    inverse: '#FAFAFA',
+    onInverse: '#0A0A0A',
+    inverseMuted: 'rgba(10, 10, 10, 0.62)',
+    inverseBorder: 'rgba(10, 10, 10, 0.14)',
   },
 };
 
@@ -78,10 +92,10 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 20,
   pill: 999,
 } as const;
 
@@ -95,28 +109,34 @@ export const fonts = {
 } as const;
 
 export const typeScale = {
-  display: { fontFamily: fonts.heading, fontSize: 32, lineHeight: 38 },
-  title: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 30 },
+  display: { fontFamily: fonts.heading, fontSize: 32, lineHeight: 38, letterSpacing: -0.7 },
+  title: { fontFamily: fonts.heading, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
   section: { fontFamily: fonts.headingSemibold, fontSize: 18, lineHeight: 24 },
   body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   bodyStrong: { fontFamily: fonts.bodySemibold, fontSize: 15, lineHeight: 22 },
   small: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18 },
   tiny: { fontFamily: fonts.bodySemibold, fontSize: 11, lineHeight: 14 },
-  money: { fontFamily: fonts.heading, fontSize: 28, lineHeight: 34 },
+  eyebrow: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase' as const,
+  },
+  money: { fontFamily: fonts.heading, fontSize: 34, lineHeight: 40, letterSpacing: -1 },
 } as const;
 
-/** Default brand colour from the plan, used until a business picks its own. */
-export const DEFAULT_BRAND_COLOR = '#1F5F4A';
+/** Default brand colour for printed documents, used until a business picks one. */
+export const DEFAULT_BRAND_COLOR = '#0A0A0A';
 
+/** An ordered monochrome ramp, so the picker reads as a scale, not a jumble. */
 export const BRAND_SWATCHES = [
-  '#1F5F4A',
-  '#2F5D8A',
-  '#7A3F8A',
-  '#B4502A',
-  '#8A6A1F',
-  '#2E6B5A',
-  '#9C2F4A',
-  '#3A3F4A',
+  '#0A0A0A',
+  '#1C1C1C',
+  '#2E2E2E',
+  '#444444',
+  '#5C5C5C',
+  '#767676',
 ] as const;
 
 function channel(value: number): number {
@@ -126,7 +146,7 @@ function channel(value: number): number {
 
 /** Relative luminance of a #RRGGBB colour, for readable text on brand colours. */
 export function luminance(hex: string): number {
-  const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : '1F5F4A';
+  const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : '0A0A0A';
   const r = Number.parseInt(clean.slice(0, 2), 16);
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
@@ -138,7 +158,7 @@ export function readableOn(hex: string): string {
   const l = luminance(hex);
   const onWhite = 1.05 / (l + 0.05);
   const onBlack = (l + 0.05) / 0.05;
-  return onWhite >= onBlack ? '#FFFFFF' : '#0B1512';
+  return onWhite >= onBlack ? '#FFFFFF' : '#0A0A0A';
 }
 
 /** A darker or lighter variant of a brand colour for borders and tints. */

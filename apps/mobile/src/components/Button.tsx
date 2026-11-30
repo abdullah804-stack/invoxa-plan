@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -31,6 +33,7 @@ export function Button({
   accessibilityHint,
 }: ButtonProps) {
   const { colors } = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
   const inactive = disabled || loading;
 
   const background =
@@ -48,42 +51,54 @@ export function Button({
         ? colors.danger
         : variant === 'secondary'
           ? colors.text
-          : colors.accent;
+          : colors.text;
+
+  const springTo = (toValue: number) => {
+    Animated.spring(scale, {
+      toValue,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 0,
+    }).start();
+  };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: inactive, busy: loading }}
-      onPress={onPress}
-      disabled={inactive}
-      style={({ pressed }) => [
-        styles.base,
-        {
-          backgroundColor: background,
-          borderColor: variant === 'ghost' ? 'transparent' : background,
-          opacity: inactive ? 0.55 : pressed ? 0.85 : 1,
-        },
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={textColor} />
-      ) : (
-        // Two lines so a large accessibility font size wraps instead of cutting
-        // the action's name off.
-        <Text style={[styles.label, { color: textColor }]} numberOfLines={2}>
-          {title}
-        </Text>
-      )}
-    </Pressable>
+    <Animated.View style={[{ transform: [{ scale }] }, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: inactive, busy: loading }}
+        onPress={onPress}
+        onPressIn={() => springTo(0.97)}
+        onPressOut={() => springTo(1)}
+        disabled={inactive}
+        style={[
+          styles.base,
+          {
+            backgroundColor: background,
+            borderColor: variant === 'ghost' ? colors.border : background,
+            opacity: inactive ? 0.5 : 1,
+          },
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={textColor} />
+        ) : (
+          // Two lines so a large accessibility font size wraps instead of cutting
+          // the action's name off.
+          <Text style={[styles.label, { color: textColor }]} numberOfLines={2}>
+            {title}
+          </Text>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
+    minHeight: 52,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -94,5 +109,6 @@ const styles = StyleSheet.create({
   label: {
     ...typeScale.bodyStrong,
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
 });

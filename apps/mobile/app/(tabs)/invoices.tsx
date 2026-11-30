@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { DocumentRow } from '../../src/components/DocumentRow';
 import { FilterChip } from '../../src/components/FilterChip';
+import { PageHeader } from '../../src/components/PageHeader';
+import { Reveal } from '../../src/components/Reveal';
 import { Segmented } from '../../src/components/Segmented';
 import { Screen } from '../../src/components/Screen';
 import { SkeletonRows } from '../../src/components/Skeleton';
@@ -164,42 +166,37 @@ export default function InvoicesScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: colors.text }]}>Invoices</Text>
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Sort by ${SORT_LABELS[sort]}, tap to change`}
-              onPress={cycleSort}
-              style={[styles.sortButton, { borderColor: colors.border }]}
-            >
-              <Ionicons name="swap-vertical" size={15} color={colors.textMuted} />
-              <Text style={[styles.sortLabel, { color: colors.textMuted }]}>
-                {SORT_LABELS[sort]}
-              </Text>
-            </Pressable>
-            {canUseAi ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Draft with AI"
-                onPress={() => router.push('/document/ai')}
-                style={[styles.aiButton, { borderColor: colors.accent }]}
-              >
-                <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
-              </Pressable>
-            ) : null}
-            {canCreate ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="New document"
-                onPress={() => router.push('/document/new')}
-                style={[styles.newButton, { backgroundColor: colors.accent }]}
-              >
-                <Ionicons name="add" size={18} color={colors.onAccent} />
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
+        <Reveal>
+          <PageHeader
+            eyebrow="Documents"
+            title="Invoices"
+            icon="document-text-outline"
+            action={
+              <>
+                {canUseAi ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Draft with AI"
+                    onPress={() => router.push('/document/ai')}
+                    style={[styles.aiButton, { borderColor: colors.border }]}
+                  >
+                    <Ionicons name="sparkles-outline" size={16} color={colors.text} />
+                  </Pressable>
+                ) : null}
+                {canCreate ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="New document"
+                    onPress={() => router.push('/document/new')}
+                    style={[styles.newButton, { backgroundColor: colors.inverse }]}
+                  >
+                    <Ionicons name="add" size={18} color={colors.onInverse} />
+                  </Pressable>
+                ) : null}
+              </>
+            }
+          />
+        </Reveal>
 
         {offlineCount > 0 ? (
           <View
@@ -286,6 +283,19 @@ export default function InvoicesScreen() {
               onPress={() => setStatus(option.value)}
             />
           ))}
+          {/* Sorting sits with the other list controls, so a narrow phone
+           * keeps the page title in full. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Sort by ${SORT_LABELS[sort]}, tap to change`}
+            onPress={cycleSort}
+            style={[styles.sortButton, { borderColor: colors.border }]}
+          >
+            <Ionicons name="swap-vertical" size={13} color={colors.textMuted} />
+            <Text style={[styles.sortLabel, { color: colors.textMuted }]}>
+              Sort: {SORT_LABELS[sort]}
+            </Text>
+          </Pressable>
         </ScrollView>
       </View>
 
@@ -369,14 +379,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     gap: spacing.md,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: {
-    ...typeScale.display,
-  },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -404,11 +406,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: spacing.xs,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
   aiButton: {
     width: 34,
     height: 34,
@@ -431,7 +428,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   sortLabel: {
     ...typeScale.small,

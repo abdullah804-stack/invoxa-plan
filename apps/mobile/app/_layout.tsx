@@ -74,6 +74,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack
           screenOptions={{
             headerShown: false,
+            animation: 'slide_from_right',
             contentStyle: { backgroundColor: colors.background },
           }}
         >
@@ -82,6 +83,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="document/ai" />
           <Stack.Screen name="recurring/index" />
           <Stack.Screen name="recurring/new" />
+          <Stack.Screen name="expenses" />
           <Stack.Screen name="expense/new" />
           <Stack.Screen name="expense/report" />
           <Stack.Screen name="business/index" />

@@ -3,17 +3,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useExpenses } from '../../src/api/hooks';
-import { useSession } from '../../src/auth/SessionProvider';
-import { Card } from '../../src/components/Card';
-import { FilterChip } from '../../src/components/FilterChip';
-import { Screen } from '../../src/components/Screen';
-import { SkeletonRows } from '../../src/components/Skeleton';
-import { EmptyState, ErrorState } from '../../src/components/States';
-import { errorMessage } from '../../src/lib/errors';
-import { radius, spacing, typeScale } from '../../src/theme/tokens';
-import { useTheme } from '../../src/theme/ThemeProvider';
-import type { ExpenseCategory } from '../../src/api/types';
+import { useExpenses } from '../src/api/hooks';
+import { useSession } from '../src/auth/SessionProvider';
+import { Card } from '../src/components/Card';
+import { FilterChip } from '../src/components/FilterChip';
+import { PageHeader } from '../src/components/PageHeader';
+import { Reveal } from '../src/components/Reveal';
+import { Screen } from '../src/components/Screen';
+import { SkeletonRows } from '../src/components/Skeleton';
+import { EmptyState, ErrorState } from '../src/components/States';
+import { errorMessage } from '../src/lib/errors';
+import { radius, spacing, typeScale } from '../src/theme/tokens';
+import { useTheme } from '../src/theme/ThemeProvider';
+import type { ExpenseCategory } from '../src/api/types';
 
 const CATEGORY_OPTIONS = Object.entries(EXPENSE_CATEGORY_LABELS) as [ExpenseCategory, string][];
 
@@ -45,28 +47,46 @@ export default function ExpensesScreen() {
           />
         }
       >
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.text }]}>Expenses</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Expense report"
-            onPress={() => router.push('/expense/report')}
-            hitSlop={8}
-            style={styles.reportLink}
-          >
-            <Text style={[styles.reportText, { color: colors.accent }]}>Report</Text>
-          </Pressable>
-          {canWrite ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add expense"
-              onPress={() => router.push('/expense/new')}
-              style={[styles.addButton, { backgroundColor: colors.accent }]}
-            >
-              <Ionicons name="add" size={22} color={colors.onAccent} />
-            </Pressable>
-          ) : null}
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/work'))}
+          hitSlop={10}
+          style={styles.backRow}
+        >
+          <Ionicons name="chevron-back" size={18} color={colors.text} />
+          <Text style={[styles.backLabel, { color: colors.text }]}>Back</Text>
+        </Pressable>
+
+        <Reveal>
+          <PageHeader
+            eyebrow="Work & costs"
+            title="Expenses"
+            icon="wallet-outline"
+            action={
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Expense report"
+                  onPress={() => router.push('/expense/report')}
+                  hitSlop={8}
+                >
+                  <Text style={[styles.reportText, { color: colors.text }]}>Report</Text>
+                </Pressable>
+                {canWrite ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add expense"
+                    onPress={() => router.push('/expense/new')}
+                    style={[styles.addButton, { backgroundColor: colors.inverse }]}
+                  >
+                    <Ionicons name="add" size={20} color={colors.onInverse} />
+                  </Pressable>
+                ) : null}
+              </>
+            }
+          />
+        </Reveal>
 
         <Card style={styles.totalCard}>
           <Text style={[styles.caption, { color: colors.textMuted }]}>This month</Text>
@@ -158,25 +178,21 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingBottom: spacing.xxl,
   },
-  header: {
+  backRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: 2,
+    alignSelf: 'flex-start',
   },
-  title: {
-    ...typeScale.title,
-    flex: 1,
-  },
-  reportLink: {
-    paddingHorizontal: spacing.xs,
+  backLabel: {
+    ...typeScale.bodyStrong,
   },
   reportText: {
     ...typeScale.small,
   },
   addButton: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
