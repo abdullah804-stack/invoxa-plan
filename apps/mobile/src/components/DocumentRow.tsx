@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DocumentRecord } from '../api/types';
 import { spacing, typeScale } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
+import { Monogram } from './Monogram';
 import { StatusPill } from './StatusPill';
 
 /**
@@ -29,6 +30,7 @@ export const DocumentRow = memo(function DocumentRow({
 
   const row = (
     <View style={styles.row}>
+      <Monogram name={document.clientName ?? 'No client'} size={36} tone="soft" />
       <View style={styles.left}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {document.clientName ?? 'No client'}

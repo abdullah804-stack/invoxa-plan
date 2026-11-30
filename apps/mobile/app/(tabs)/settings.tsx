@@ -10,6 +10,7 @@ import { useSession } from '../../src/auth/SessionProvider';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { IconTile } from '../../src/components/IconTile';
+import { Monogram } from '../../src/components/Monogram';
 import { PageHeader } from '../../src/components/PageHeader';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
@@ -24,6 +25,7 @@ import {
   type BiometricSupport,
 } from '../../src/lib/appLock';
 import { errorMessage } from '../../src/lib/errors';
+import { roleLabel } from '../../src/lib/labels';
 import { amountToInput, parseAmountToMinor } from '../../src/lib/money';
 import { ensureNotificationPermission } from '../../src/lib/reminders';
 import { spacing, typeScale, type ThemeMode } from '../../src/theme/tokens';
@@ -295,6 +297,27 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Reveal>
           <PageHeader eyebrow="Workspace" title="Settings" />
+        </Reveal>
+
+        <Reveal delay={60}>
+          <Card style={styles.profileCard}>
+            <Monogram name={user?.name ?? 'You'} size={48} />
+            <View style={styles.profileText}>
+              <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
+                {user?.name ?? 'Your account'}
+              </Text>
+              {user?.email ? (
+                <Text style={[styles.profileMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                  {user.email}
+                </Text>
+              ) : null}
+              {[business?.name, roleLabel(activeRole)].filter(Boolean).length > 0 ? (
+                <Text style={[styles.profileMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                  {[business?.name, roleLabel(activeRole)].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
+            </View>
+          </Card>
         </Reveal>
 
         <View style={styles.section}>
@@ -801,6 +824,21 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.lg,
     paddingBottom: spacing.xxl,
+  },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  profileText: {
+    flex: 1,
+    gap: 2,
+  },
+  profileName: {
+    ...typeScale.section,
+  },
+  profileMeta: {
+    ...typeScale.small,
   },
   section: {
     gap: spacing.sm,

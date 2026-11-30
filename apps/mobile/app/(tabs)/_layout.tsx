@@ -40,35 +40,13 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        // A long, eased cross-fade with a slight upward drift: tab changes read
-        // as a deliberate transition instead of an instant swap.
+        // A plain, calm cross-fade: no drift, no zoom, just one screen quietly
+        // replacing the next.
         animation: 'fade',
         transitionSpec: {
           animation: 'timing',
-          config: { duration: motion.screen, easing: Easing.out(Easing.cubic) },
+          config: { duration: motion.screen, easing: Easing.inOut(Easing.quad) },
         },
-        sceneStyleInterpolator: ({ current }) => ({
-          sceneStyle: {
-            opacity: current.progress.interpolate({
-              inputRange: [-1, 0, 1],
-              outputRange: [0, 1, 0],
-            }),
-            transform: [
-              {
-                translateY: current.progress.interpolate({
-                  inputRange: [-1, 0, 1],
-                  outputRange: [-10, 0, 10],
-                }),
-              },
-              {
-                scale: current.progress.interpolate({
-                  inputRange: [-1, 0, 1],
-                  outputRange: [0.985, 1, 0.985],
-                }),
-              },
-            ],
-          },
-        }),
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {

@@ -101,7 +101,7 @@ export const radius = {
 
 /** One duration for every screen change, so tabs and stack pushes feel alike. */
 export const motion = {
-  screen: 320,
+  screen: 260,
 };
 
 export const fonts = {

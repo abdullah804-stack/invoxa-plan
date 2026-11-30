@@ -5,6 +5,7 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,6 +22,18 @@ import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // The splash screen may already be hidden during fast refresh.
 });
+
+// Expo's floating Tools button (the grey gear) is part of the development menu,
+// not this app. Hide it so it never sits on top of a screen; shaking the phone
+// still opens the menu. No effect in a production build.
+type DevMenuPreferences = {
+  setPreferencesAsync: (preferences: { showFloatingActionButton: boolean }) => Promise<void>;
+};
+
+if (__DEV__) {
+  const preferences = requireOptionalNativeModule<DevMenuPreferences>('DevMenuPreferences');
+  void preferences?.setPreferencesAsync({ showFloatingActionButton: false }).catch(() => undefined);
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

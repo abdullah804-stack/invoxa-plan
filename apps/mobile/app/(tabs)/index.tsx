@@ -7,6 +7,7 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { DocumentRow } from '../../src/components/DocumentRow';
 import { IconTile } from '../../src/components/IconTile';
+import { Monogram } from '../../src/components/Monogram';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { Skeleton, SkeletonRows } from '../../src/components/Skeleton';
@@ -14,9 +15,10 @@ import { ErrorState } from '../../src/components/States';
 import { useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { errorMessage } from '../../src/lib/errors';
+import { longDate, roleLabel } from '../../src/lib/labels';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import type { CurrencySummary } from '../../src/api/types';
+import type { CurrencySummary, Summary } from '../../src/api/types';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -62,6 +64,34 @@ function QuickTile({
         {hint}
       </Text>
     </Pressable>
+  );
+}
+
+/** Drafts, sent, paid and overdue at a glance: the dashboard's own numbers. */
+function CountsStrip({ counts }: { counts: Summary['counts'] }) {
+  const { colors } = useTheme();
+  const cells = [
+    { label: 'Drafts', value: counts.draft },
+    { label: 'Sent', value: counts.sent },
+    { label: 'Paid', value: counts.paid },
+    { label: 'Overdue', value: counts.overdue },
+  ];
+
+  return (
+    <View style={[styles.counts, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      {cells.map((cell, index) => (
+        <View
+          key={cell.label}
+          style={[
+            styles.countCell,
+            index > 0 ? [styles.countDivider, { borderLeftColor: colors.border }] : null,
+          ]}
+        >
+          <Text style={[styles.countValue, { color: colors.text }]}>{cell.value}</Text>
+          <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>{cell.label}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -155,45 +185,47 @@ export default function DashboardScreen() {
               <Text style={[styles.businessName, { color: colors.text }]} numberOfLines={1}>
                 {businessName}
               </Text>
-            </View>
-            <View style={[styles.avatar, { backgroundColor: colors.inverse }]}>
-              <Text style={[styles.avatarText, { color: colors.onInverse }]}>
-                {businessName.slice(0, 1).toUpperCase()}
+              <Text style={[styles.headerMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                {[longDate(summary.data?.today), roleLabel(activeRole)].filter(Boolean).join(' · ')}
               </Text>
             </View>
+            <Monogram name={businessName} size={46} />
           </View>
         </Reveal>
 
         <Reveal delay={60}>
-          <View style={styles.tiles}>
-            {canCreate ? (
+          <View style={styles.shortcuts}>
+            <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Shortcuts</Text>
+            <View style={styles.tiles}>
+              {canCreate ? (
+                <QuickTile
+                  icon="add"
+                  title="New invoice"
+                  hint="Start a fresh one"
+                  onPress={() => router.push('/document/new?docType=invoice')}
+                />
+              ) : null}
+              {canUseAi ? (
+                <QuickTile
+                  icon="sparkles-outline"
+                  title="Describe it"
+                  hint="One sentence is enough"
+                  onPress={() => router.push('/document/ai')}
+                />
+              ) : null}
               <QuickTile
-                icon="add"
-                title="New invoice"
-                hint="Build it step by step"
-                onPress={() => router.push('/document/new?docType=invoice')}
+                icon="wallet-outline"
+                title="Expenses"
+                hint="What you spent"
+                onPress={() => router.push('/expenses')}
               />
-            ) : null}
-            {canUseAi ? (
               <QuickTile
-                icon="sparkles-outline"
-                title="Describe it"
-                hint="One sentence is enough"
-                onPress={() => router.push('/document/ai')}
+                icon="stats-chart-outline"
+                title="Reports"
+                hint="Cash flow and tax"
+                onPress={() => router.push('/reports')}
               />
-            ) : null}
-            <QuickTile
-              icon="wallet-outline"
-              title="Expenses"
-              hint="Costs and receipts"
-              onPress={() => router.push('/expenses')}
-            />
-            <QuickTile
-              icon="stats-chart-outline"
-              title="Reports"
-              hint="Cash flow, aging, tax"
-              onPress={() => router.push('/reports')}
-            />
+            </View>
           </View>
         </Reveal>
 
@@ -237,7 +269,7 @@ export default function DashboardScreen() {
           <Card style={styles.startCard}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Start here</Text>
             <Text style={[styles.note, { color: colors.textMuted }]}>
-              Your first invoice takes about a minute:
+              Your first invoice takes about a minute, {firstName}:
             </Text>
             <View style={styles.startSteps}>
               <Text style={[styles.startStep, { color: colors.text }]}>
@@ -285,6 +317,10 @@ export default function DashboardScreen() {
               </Card>
             )}
 
+            <Reveal delay={140}>
+              <CountsStrip counts={data.counts} />
+            </Reveal>
+
             {data.dueSoon.length > 0 ? (
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
@@ -314,7 +350,14 @@ export default function DashboardScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent</Text>
-                <Ionicons name="time-outline" size={16} color={colors.textMuted} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="See all invoices"
+                  onPress={() => router.push('/invoices')}
+                  hitSlop={8}
+                >
+                  <Text style={[styles.seeAll, { color: colors.textMuted }]}>See all</Text>
+                </Pressable>
               </View>
               {data.recent.length === 0 ? (
                 <Card style={styles.listCard}>
@@ -365,15 +408,33 @@ const styles = StyleSheet.create({
   businessName: {
     ...typeScale.title,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerMeta: {
+    ...typeScale.small,
+    marginTop: 2,
   },
-  avatarText: {
+  shortcuts: {
+    gap: spacing.sm,
+  },
+  counts: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+  },
+  countCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: spacing.md,
+  },
+  countDivider: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
+  countValue: {
     ...typeScale.section,
+  },
+  seeAll: {
+    ...typeScale.small,
   },
   tiles: {
     flexDirection: 'row',
