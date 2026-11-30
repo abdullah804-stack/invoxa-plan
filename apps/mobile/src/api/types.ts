@@ -201,6 +201,7 @@ export interface SavedItem {
   description: string;
   unitPrice: number;
   currency: string;
+  unit: string | null;
 }
 
 export interface ClientCurrencySummary {

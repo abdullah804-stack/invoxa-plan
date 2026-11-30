@@ -171,6 +171,7 @@ export const backupSavedItemSchema = z.object({
   description: z.string().trim().min(1).max(500),
   unitPrice: minorUnitsSchema,
   currency: currencySchema,
+  unit: optionalText(20),
 });
 
 export const backupSchema = z.object({

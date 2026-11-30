@@ -70,4 +70,6 @@ export const savedItemInputSchema = z.object({
   description: z.string().trim().min(1, 'Add a description').max(500),
   unitPrice: minorUnitsSchema,
   currency: currencySchema,
+  /** Kept so a reused line keeps "hours" or "days" along with its price. */
+  unit: optionalText(20),
 });

@@ -263,6 +263,7 @@ export function createSavedItem(input: {
   description: string;
   unitPrice: number;
   currency: string;
+  unit?: string;
 }): Promise<{ savedItem: SavedItem }> {
   return apiRequest<{ savedItem: SavedItem }>('/saved-items', { method: 'POST', body: input });
 }

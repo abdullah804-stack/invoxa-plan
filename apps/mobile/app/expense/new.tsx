@@ -64,6 +64,8 @@ export default function ExpenseFormScreen() {
   const [description, setDescription] = useState('');
   const [vendor, setVendor] = useState('');
   const [amount, setAmount] = useState('');
+  /** Tax already inside the amount, in the business currency. */
+  const [tax, setTax] = useState('');
   const [notes, setNotes] = useState('');
   const [billable, setBillable] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export default function ExpenseFormScreen() {
     setDescription(current.description);
     setVendor(current.vendor ?? '');
     setAmount(amountToInput(current.amount, current.currency));
+    setTax(current.taxMinor > 0 ? amountToInput(current.taxMinor, current.currency) : '');
     setNotes(current.notes ?? '');
     setBillable(current.billable);
   }, [expense.data]);
@@ -99,6 +102,11 @@ export default function ExpenseFormScreen() {
       setDescription(receipt.description);
       setVendor(receipt.vendor ?? '');
       setAmount(amountToInput(receipt.amount, receipt.currency));
+      setTax(
+        receipt.taxMinor && receipt.taxMinor > 0
+          ? amountToInput(receipt.taxMinor, receipt.currency)
+          : '',
+      );
       setCategory(receipt.category);
       if (receipt.date) setDate(receipt.date);
       setScanNotice('Filled from the receipt. The photo was not saved or synced.');
@@ -123,12 +131,23 @@ export default function ExpenseFormScreen() {
       return;
     }
 
+    const taxMinor = tax.trim() ? parseAmountToMinor(tax, currency) : 0;
+    if (taxMinor === null || taxMinor < 0) {
+      setError('Enter the tax inside the amount, or leave it empty');
+      return;
+    }
+    if (taxMinor > minor) {
+      setError('Tax cannot be more than the amount');
+      return;
+    }
+
     const input = {
       date: date.trim(),
       category,
       description: description.trim(),
       amount: minor,
       currency,
+      taxMinor,
       billable,
       ...(vendor.trim() ? { vendor: vendor.trim() } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -227,6 +246,16 @@ export default function ExpenseFormScreen() {
                 placeholder="24.00"
                 keyboardType="decimal-pad"
                 maxLength={14}
+              />
+
+              <TextField
+                label={`Tax included (${currency})`}
+                value={tax}
+                onChangeText={setTax}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+                maxLength={14}
+                hint="Optional, for your tax report"
               />
 
               <View style={styles.field}>
