@@ -9,7 +9,11 @@ const runtime = vi.hoisted(() => ({
   // The printer's own output, in the host app's cache: inside Expo Go this is
   // outside the project's scope, so neither reading nor sharing it works.
   printed: 'file:///data/user/0/host.exp.exponent/cache/Print/print-8f2c.pdf',
+  requestDirectory: vi.fn(),
+  createFile: vi.fn(),
 }));
+
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
 vi.mock('expo-print', () => ({
   printToFileAsync: runtime.printToFileAsync,
@@ -42,9 +46,13 @@ vi.mock('expo-file-system/legacy', () => ({
     runtime.files.delete(from);
     runtime.files.set(to, value);
   },
+  StorageAccessFramework: {
+    requestDirectoryPermissionsAsync: runtime.requestDirectory,
+    createFileAsync: runtime.createFile,
+  },
 }));
 
-const { shareInvoicePdf } = await import('../src/lib/pdf');
+const { saveInvoicePdf, shareInvoicePdf } = await import('../src/lib/pdf');
 
 const REFUSAL =
   "Call to function 'ExpoSharing.shareAsync' has been rejected. → Caused by: Not allowed to read file under given URL.";
@@ -56,6 +64,15 @@ beforeEach(() => {
   runtime.shareAsync.mockResolvedValue(null);
   runtime.printToFileAsync.mockReset();
   runtime.printToFileAsync.mockResolvedValue({ uri: runtime.printed, base64: 'JVBERi0xLjQK' });
+  runtime.requestDirectory.mockReset();
+  runtime.requestDirectory.mockResolvedValue({
+    granted: true,
+    directoryUri: 'content://com.android.externalstorage.documents/tree/downloads',
+  });
+  runtime.createFile.mockReset();
+  runtime.createFile.mockImplementation(
+    async (directory: string, name: string) => `${directory}/document/${name}.pdf`,
+  );
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
@@ -107,5 +124,32 @@ describe('sharing the invoice PDF', () => {
     await shareInvoicePdf('<html></html>', 'INV/2026 #4.pdf');
 
     expect(runtime.shareAsync.mock.calls[0]?.[0]).toBe(`${runtime.cacheDirectory}INV-2026--4.pdf`);
+  });
+
+  it('uses the app the panel named as the share dialog title', async () => {
+    await shareInvoicePdf('<html></html>', 'INV-0001.pdf', 'Send with WhatsApp');
+
+    expect(runtime.shareAsync.mock.calls[0]?.[1]).toMatchObject({
+      dialogTitle: 'Send with WhatsApp',
+    });
+  });
+});
+
+describe('saving the invoice PDF', () => {
+  const directory = 'content://com.android.externalstorage.documents/tree/downloads';
+
+  it('writes the PDF into the folder the user picks', async () => {
+    const saved = await saveInvoicePdf('<html></html>', 'INV-0001.pdf');
+
+    expect(runtime.createFile).toHaveBeenCalledWith(directory, 'INV-0001', 'application/pdf');
+    expect(saved).toBe(`${directory}/document/INV-0001.pdf`);
+    expect(runtime.files.get(saved as string)).toBe('JVBERi0xLjQK');
+  });
+
+  it('saves nothing when the folder picker is dismissed', async () => {
+    runtime.requestDirectory.mockResolvedValue({ granted: false });
+
+    await expect(saveInvoicePdf('<html></html>', 'INV-0001.pdf')).resolves.toBeNull();
+    expect(runtime.createFile).not.toHaveBeenCalled();
   });
 });

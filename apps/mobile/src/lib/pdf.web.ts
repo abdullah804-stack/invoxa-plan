@@ -9,6 +9,10 @@ export async function shareInvoicePdf(): Promise<void> {
   throw new Error(UNAVAILABLE);
 }
 
+export async function saveInvoicePdf(): Promise<string | null> {
+  throw new Error(UNAVAILABLE);
+}
+
 export async function printInvoiceHtml(): Promise<void> {
   throw new Error(UNAVAILABLE);
 }

@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 
 /**
  * PDF export. The document is printed from the same HTML the preview shows, so
@@ -94,7 +95,11 @@ async function renameBeside(printedUri: string, name: string): Promise<string | 
   }
 }
 
-export async function shareInvoicePdf(html: string, fileName: string): Promise<void> {
+export async function shareInvoicePdf(
+  html: string,
+  fileName: string,
+  dialogTitle?: string,
+): Promise<void> {
   // The bytes come back over the bridge, so nothing here has to read the
   // printer's file, which Expo Go keeps out of this project's reach.
   const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
@@ -103,7 +108,11 @@ export async function shareInvoicePdf(html: string, fileName: string): Promise<v
   }
 
   const name = documentName(fileName);
-  const options = { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: fileName };
+  const options = {
+    mimeType: 'application/pdf',
+    UTI: 'com.adobe.pdf',
+    dialogTitle: dialogTitle ?? fileName,
+  };
 
   // Built lazily so nothing is written once an earlier location has worked.
   const locations = [
@@ -144,4 +153,35 @@ export async function shareInvoicePdf(html: string, fileName: string): Promise<v
 
 export async function printInvoiceHtml(html: string): Promise<void> {
   await Print.printAsync({ html });
+}
+
+/**
+ * Saves the PDF where the user chooses. Android asks for a folder through the
+ * system file picker (Downloads, Documents, Drive...); elsewhere it goes to the
+ * app's own document directory. Returns the saved URI, or null when the picker
+ * was dismissed.
+ */
+export async function saveInvoicePdf(html: string, fileName: string): Promise<string | null> {
+  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
+  const name = documentName(fileName);
+  const bytes =
+    base64 ??
+    (await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 }));
+
+  if (Platform.OS === 'android') {
+    const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!permission.granted) return null;
+
+    const target = await FileSystem.StorageAccessFramework.createFileAsync(
+      permission.directoryUri,
+      name.replace(/\.pdf$/i, ''),
+      'application/pdf',
+    );
+    await FileSystem.writeAsStringAsync(target, bytes, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return target;
+  }
+
+  return await writeBytes(bytes, FileSystem.documentDirectory, name);
 }

@@ -8,10 +8,11 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { InvoiceHtmlView } from '../../src/components/InvoiceHtmlView';
 import { Screen } from '../../src/components/Screen';
+import { SharePanel } from '../../src/components/SharePanel';
 import { Skeleton } from '../../src/components/Skeleton';
 import { ErrorState } from '../../src/components/States';
 import { errorMessage } from '../../src/lib/errors';
-import { printInvoiceHtml, shareInvoicePdf } from '../../src/lib/pdf';
+import { printInvoiceHtml } from '../../src/lib/pdf';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
@@ -27,7 +28,7 @@ export default function ReceiptScreen() {
 
   const receipt = useReceipt(id);
   const profile = useProfile();
-  const [sharing, setSharing] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -88,18 +89,6 @@ export default function ReceiptScreen() {
   }, [document, business, snapshot]);
 
   const fileName = `${(document?.number ?? 'receipt').replace(/[^A-Za-z0-9._-]/g, '-')}-receipt.pdf`;
-
-  const share = async () => {
-    setNotice(null);
-    setSharing(true);
-    try {
-      await shareInvoicePdf(html, fileName);
-    } catch (error) {
-      setNotice(errorMessage(error));
-    } finally {
-      setSharing(false);
-    }
-  };
 
   const print = async () => {
     setNotice(null);
@@ -174,12 +163,7 @@ export default function ReceiptScreen() {
         </Card>
       ) : (
         <View style={styles.actions}>
-          <Button
-            title="Share PDF"
-            onPress={() => void share()}
-            loading={sharing}
-            disabled={!document}
-          />
+          <Button title="Share PDF" onPress={() => setShareOpen(true)} disabled={!document} />
           <Button
             title="Print"
             variant="secondary"
@@ -189,6 +173,14 @@ export default function ReceiptScreen() {
           />
         </View>
       )}
+
+      <SharePanel
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        html={html}
+        fileName={fileName}
+        title="Share receipt"
+      />
     </Screen>
   );
 }
