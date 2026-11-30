@@ -6,14 +6,12 @@ import * as Sharing from 'expo-sharing';
  * PDF export. The document is printed from the same HTML the preview shows, so
  * the file and the preview cannot drift, and nothing is rendered on a server.
  *
- * The printer writes a random cache name ("print-8f2c.pdf"), so the bytes are
- * written again as the document number: a client receives "INV-0001.pdf".
- *
- * Which directories may be handed to the share sheet cannot be known in
- * advance: Expo Go scopes them to the running experience, and the printer's own
- * output path is not always inside that scope, which Android reports as "Not
- * allowed to read file under given URL". So each location is tried in turn and
- * only that error moves on to the next one.
+ * The printer writes its output into the host app's cache directory
+ * (`.../cache/Print/print-8f2c.pdf`). Inside Expo Go that is outside this
+ * project's file scope: reading it fails, and the share sheet refuses it with
+ * "Not allowed to read file under given URL". So the PDF is asked for together
+ * with its bytes, and written again by us under the document number
+ * ("INV-0001.pdf") in a directory this project owns.
  */
 
 /** Android's refusal to hand a file to the share sheet. */
@@ -39,10 +37,29 @@ function directoryOf(uri: string): string | null {
   return cut > 'file://'.length ? uri.slice(0, cut + 1) : null;
 }
 
+/** Writes the printed PDF's bytes into `directory` as `name`. */
+async function writeBytes(
+  base64: string,
+  directory: string | null,
+  name: string,
+): Promise<string | null> {
+  const target = joinDirectory(directory, name);
+  if (!target) return null;
+
+  try {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    await FileSystem.writeAsStringAsync(target, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return target;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Writes the printed PDF into `directory` as `name`. Writing through
- * expo-file-system (rather than moving the printer's file) keeps the copy in a
- * place this app owns, with the name a client should see.
+ * Copies the printer's own file into `directory` as `name`, for when the
+ * printer did not return any bytes. Only usable where that file is readable.
  */
 async function writeCopy(
   printedUri: string,
@@ -57,12 +74,7 @@ async function writeCopy(
       encoding: FileSystem.EncodingType.Base64,
     });
     if (!base64) return null;
-
-    await FileSystem.deleteAsync(target, { idempotent: true });
-    await FileSystem.writeAsStringAsync(target, base64, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    return (await FileSystem.getInfoAsync(target)).exists ? target : null;
+    return await writeBytes(base64, directory, name);
   } catch {
     return null;
   }
@@ -76,14 +88,16 @@ async function renameBeside(printedUri: string, name: string): Promise<string | 
   try {
     await FileSystem.deleteAsync(target, { idempotent: true });
     await FileSystem.moveAsync({ from: printedUri, to: target });
-    return (await FileSystem.getInfoAsync(target)).exists ? target : null;
+    return target;
   } catch {
     return null;
   }
 }
 
 export async function shareInvoicePdf(html: string, fileName: string): Promise<void> {
-  const { uri } = await Print.printToFileAsync({ html });
+  // The bytes come back over the bridge, so nothing here has to read the
+  // printer's file, which Expo Go keeps out of this project's reach.
+  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Sharing is not available on this device.');
   }
@@ -93,9 +107,11 @@ export async function shareInvoicePdf(html: string, fileName: string): Promise<v
 
   // Built lazily so nothing is written once an earlier location has worked.
   const locations = [
-    () => writeCopy(uri, FileSystem.cacheDirectory, name),
-    () => writeCopy(uri, FileSystem.documentDirectory, name),
-    () => renameBeside(uri, name),
+    () => (base64 ? writeBytes(base64, FileSystem.cacheDirectory, name) : null),
+    () => (base64 ? writeBytes(base64, FileSystem.documentDirectory, name) : null),
+    () => (base64 ? null : writeCopy(uri, FileSystem.cacheDirectory, name)),
+    () => (base64 ? null : writeCopy(uri, FileSystem.documentDirectory, name)),
+    () => (base64 ? null : renameBeside(uri, name)),
   ];
 
   let refusal: unknown = null;
