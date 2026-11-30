@@ -99,6 +99,11 @@ export const radius = {
   pill: 999,
 } as const;
 
+/** One duration for every screen change, so tabs and stack pushes feel alike. */
+export const motion = {
+  screen: 320,
+};
+
 export const fonts = {
   body: 'Inter_400Regular',
   bodyMedium: 'Inter_500Medium',

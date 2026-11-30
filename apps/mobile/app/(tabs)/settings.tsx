@@ -294,7 +294,7 @@ export default function SettingsScreen() {
     <Screen edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Reveal>
-          <PageHeader eyebrow="Workspace" title="Settings" icon="options-outline" />
+          <PageHeader eyebrow="Workspace" title="Settings" />
         </Reveal>
 
         <View style={styles.section}>

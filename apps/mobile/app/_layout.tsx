@@ -15,6 +15,7 @@ import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
 import { AppSync } from '../src/components/AppSync';
 import { PrivacyShield } from '../src/components/PrivacyShield';
+import { motion } from '../src/theme/tokens';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
@@ -75,6 +76,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           screenOptions={{
             headerShown: false,
             animation: 'slide_from_right',
+            animationDuration: motion.screen,
             contentStyle: { backgroundColor: colors.background },
           }}
         >

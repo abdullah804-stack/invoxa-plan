@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Easing, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, radius } from '../../src/theme/tokens';
+import { fonts, motion, radius } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -40,7 +40,35 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // A long, eased cross-fade with a slight upward drift: tab changes read
+        // as a deliberate transition instead of an instant swap.
         animation: 'fade',
+        transitionSpec: {
+          animation: 'timing',
+          config: { duration: motion.screen, easing: Easing.out(Easing.cubic) },
+        },
+        sceneStyleInterpolator: ({ current }) => ({
+          sceneStyle: {
+            opacity: current.progress.interpolate({
+              inputRange: [-1, 0, 1],
+              outputRange: [0, 1, 0],
+            }),
+            transform: [
+              {
+                translateY: current.progress.interpolate({
+                  inputRange: [-1, 0, 1],
+                  outputRange: [-10, 0, 10],
+                }),
+              },
+              {
+                scale: current.progress.interpolate({
+                  inputRange: [-1, 0, 1],
+                  outputRange: [0.985, 1, 0.985],
+                }),
+              },
+            ],
+          },
+        }),
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
