@@ -165,3 +165,29 @@ The API is a release candidate: no high or critical audit findings, one source o
 permissions, every resource covered by a cross-business 404 test, and a complete, resumable backup.
 The app is **not** yet a verified release candidate on hardware, and the device items above must be
 run before week 16's store build.
+
+## 8. Functional and security audit addendum (1 December 2026)
+
+The follow-up audit found and addressed additional issues in AI usage accounting, Google sign-in,
+timer idempotency, project-time billing, recurring-run recovery, offline billing sync and backup
+identity. These changes are isolated on the `audit/functional-security-hardening` branch and are
+not deployed to production.
+
+- AI usage is now an atomic per-account daily allowance shared across businesses. Existing
+  same-day usage is carried forward when the new counter is first initialized.
+- Google sign-in now binds OAuth state to the initiating browser, sends a one-time exchange code
+  instead of a session JWT through the redirect URL, verifies Google ID-token signatures using
+  Google's published keys, validates the OIDC nonce and verified email, and rejects conflicting
+  Google account links.
+- Rate-limit buckets use a verified JWT subject; untrusted forwarded headers are not accepted
+  outside the configured production proxy hop.
+- Timer stops are idempotent, and project-time, invoice-expense and offline-sync billing claims
+  are conditional so concurrent requests cannot silently bill the same resource twice.
+- Recurring invoice runs use recoverable leases and compare-and-set schedule updates.
+- Backup rows carry stable IDs so identical expense/time entries are not collapsed. Records that
+  were already billed are restored as non-billable to avoid billing historical records again.
+
+The audit branch still requires a complete green CI run, a review of deployment-specific OAuth and
+proxy configuration, and device-level checks from `docs/phone-checklist.md`. Do not merge or
+deploy this branch until those checks pass. The temporary formatting workflow used during this
+audit has been removed.
