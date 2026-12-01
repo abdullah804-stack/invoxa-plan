@@ -85,8 +85,16 @@ async function validateSyncedDraft(
   if (expenseIds.some((id) => !Types.ObjectId.isValid(id))) {
     throw new Error('One of the billed expenses could not be found');
   }
-  const expenses = expenseIds.length
-    ? ((await scoped(Expense, context).find({ _id: { $in: expenseIds } }, expenseIds.length)) as unknown as Array<{
+  const expenses: Array<{
+    _id: Types.ObjectId;
+    billable?: boolean;
+    currency: string;
+    billedDocumentId?: Types.ObjectId | null;
+  }> = expenseIds.length
+    ? ((await scoped(Expense, context).find(
+        { _id: { $in: expenseIds } },
+        expenseIds.length,
+      )) as unknown as Array<{
         _id: Types.ObjectId;
         billable?: boolean;
         currency: string;
@@ -98,7 +106,9 @@ async function validateSyncedDraft(
   }
   for (const expense of expenses) {
     if (!expense.billable) throw new Error('Only billable expenses can go on an invoice');
-    if (expense.currency !== input.currency) throw new Error(`That expense is in ${expense.currency}`);
+    if (expense.currency !== input.currency) {
+      throw new Error(`That expense is in ${expense.currency}`);
+    }
     if (expense.billedDocumentId && String(expense.billedDocumentId) !== String(documentId ?? '')) {
       throw new Error('That expense is already on another invoice');
     }
@@ -129,7 +139,9 @@ async function validateSyncedDraft(
       if (String(entry.projectId) !== input.projectId) {
         throw new Error('Tracked time belongs to another project');
       }
-      if (entry.currency !== input.currency) throw new Error(`Tracked time is in ${entry.currency}`);
+      if (entry.currency !== input.currency) {
+        throw new Error(`Tracked time is in ${entry.currency}`);
+      }
       if (entry.billedDocumentId && String(entry.billedDocumentId) !== String(documentId ?? '')) {
         throw new Error('That time entry is already on another invoice');
       }
@@ -201,7 +213,9 @@ async function markBillingLinks(
     })) as typeof doc.items;
     applyTotals(doc);
     await doc.save();
-    throw new Error(error instanceof Error ? error.message : 'A billing item could not be attached.');
+    throw new Error(
+      error instanceof Error ? error.message : 'A billing item could not be attached.',
+    );
   }
 
   await Promise.all([
