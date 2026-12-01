@@ -8,7 +8,7 @@
  * still checked here: issuer, audience, expiry and a verified email.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createPublicKey, randomBytes, verify as verifySignature } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { API_BASE_PATH } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
@@ -23,6 +23,8 @@ const AUTHORIZE_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 const STATE_TTL_SECONDS = 600;
+const GOOGLE_CERTS_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/certs';
+const GOOGLE_CERTS_FALLBACK_TTL_MS = 5 * 60 * 1000;
 
 /** Where a callback goes when the app did not say (a hand-opened link). */
 export const DEFAULT_GOOGLE_REDIRECT = 'invoxa://auth';
@@ -113,7 +115,9 @@ export function buildGoogleAuthorizeUrl(config: ApiConfig, state: string): strin
 
 interface IdTokenClaims {
   iss?: string;
-  aud?: string;
+  aud?: string | string[];
+  azp?: string;
+  iat?: number;
   exp?: number;
   sub?: string;
   email?: string;
@@ -121,16 +125,108 @@ interface IdTokenClaims {
   name?: string;
 }
 
-function readClaims(idToken: string): IdTokenClaims {
-  const [, payload] = idToken.split('.');
-  if (!payload) {
-    throw errors.unauthenticated('Google could not sign you in. Try again.');
+interface GoogleSigningKey {
+  kid: string;
+  kty: string;
+  n: string;
+  e: string;
+  alg?: string;
+  use?: string;
+}
+
+let googleSigningKeys: { keys: GoogleSigningKey[]; expiresAt: number } | null = null;
+
+async function fetchGoogleSigningKeys(): Promise<GoogleSigningKey[]> {
+  let response: Response;
+  try {
+    response = await fetch(GOOGLE_CERTS_ENDPOINT, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    throw errors.server('Could not verify the Google sign-in response. Try again.');
+  }
+  if (!response.ok) {
+    throw errors.server('Could not verify the Google sign-in response. Try again.');
+  }
+
+  const payload = (await response.json()) as { keys?: unknown };
+  if (!Array.isArray(payload.keys)) {
+    throw errors.server('Google returned invalid signing keys.');
+  }
+  const keys = payload.keys.filter(
+    (key): key is GoogleSigningKey =>
+      typeof key === 'object' &&
+      key !== null &&
+      typeof (key as GoogleSigningKey).kid === 'string' &&
+      (key as GoogleSigningKey).kty === 'RSA' &&
+      typeof (key as GoogleSigningKey).n === 'string' &&
+      typeof (key as GoogleSigningKey).e === 'string',
+  );
+  if (keys.length === 0) {
+    throw errors.server('Google returned no usable signing keys.');
+  }
+
+  const cacheControl = response.headers.get('cache-control') ?? '';
+  const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] ?? 0);
+  const ttl = maxAge > 0 ? Math.min(maxAge * 1000, 6 * 60 * 60 * 1000) : GOOGLE_CERTS_FALLBACK_TTL_MS;
+  googleSigningKeys = { keys, expiresAt: Date.now() + ttl };
+  return keys;
+}
+
+async function googlePublicKey(kid: string) {
+  let keys =
+    googleSigningKeys && googleSigningKeys.expiresAt > Date.now()
+      ? googleSigningKeys.keys
+      : await fetchGoogleSigningKeys();
+  let jwk = keys.find((key) => key.kid === kid);
+  if (!jwk) {
+    // Google may rotate signing keys before the previous cache expires.
+    keys = await fetchGoogleSigningKeys();
+    jwk = keys.find((key) => key.kid === kid);
+  }
+  if (!jwk) {
+    throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
   }
   try {
-    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as IdTokenClaims;
+    return createPublicKey({ key: jwk, format: 'jwk' });
+  } catch {
+    throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
+  }
+}
+
+async function readClaims(idToken: string): Promise<IdTokenClaims> {
+  const [encodedHeader, encodedPayload, encodedSignature, extra] = idToken.split('.');
+  if (!encodedHeader || !encodedPayload || !encodedSignature || extra !== undefined) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+
+  let header: { alg?: string; kid?: string };
+  let claims: IdTokenClaims;
+  try {
+    header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as {
+      alg?: string;
+      kid?: string;
+    };
+    claims = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as IdTokenClaims;
   } catch {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+  const key = await googlePublicKey(header.kid);
+  const valid = verifySignature(
+    'RSA-SHA256',
+    Buffer.from(`${encodedHeader}.${encodedPayload}`),
+    key,
+    Buffer.from(encodedSignature, 'base64url'),
+  );
+  if (!valid) {
+    throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
+  }
+  return claims;
 }
 
 function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile {
@@ -138,10 +234,17 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
   if (!ISSUERS.has(issuer)) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
-  if (!config.googleClientId || claims.aud !== config.googleClientId) {
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!config.googleClientId || !audiences.includes(config.googleClientId)) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
-  if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) {
+  const now = Math.floor(Date.now() / 1000);
+  if (
+    typeof claims.exp !== 'number' ||
+    claims.exp <= now ||
+    typeof claims.iat !== 'number' ||
+    claims.iat > now + 60
+  ) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
   if (!claims.sub || !claims.email) {
@@ -188,7 +291,7 @@ export async function exchangeGoogleCode(config: ApiConfig, code: string): Promi
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
 
-  return claimsProfile(config, readClaims(payload.id_token));
+  return claimsProfile(config, await readClaims(payload.id_token));
 }
 
 /**
