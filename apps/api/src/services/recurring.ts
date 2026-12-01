@@ -133,6 +133,7 @@ export async function runRecurring(options: {
 
   for (const schedule of schedules) {
     let guard = 0;
+    let scheduleChanged = false;
 
     while (schedule.active && schedule.nextRunAt <= options.today && guard < 12) {
       guard += 1;
@@ -156,6 +157,7 @@ export async function runRecurring(options: {
           // Another worker completed the occurrence and recorded its document.
           schedule.lastRunAt = scheduledFor;
           schedule.lastDocumentId = run.documentId;
+          scheduleChanged = true;
           advance(schedule, scheduledFor);
           continue;
         }
@@ -172,6 +174,7 @@ export async function runRecurring(options: {
           schedule.lastRunAt = scheduledFor;
           schedule.lastDocumentId = existing._id;
           schedule.lastError = undefined;
+          scheduleChanged = true;
           documents.push(String(existing._id));
           advance(schedule, scheduledFor);
           continue;
@@ -190,7 +193,7 @@ export async function runRecurring(options: {
           { $set: { claimedAt } },
           { new: true },
         );
-        if (!reclaimed) continue;
+        if (!reclaimed) break;
         ownsClaim = true;
       }
 
@@ -203,19 +206,21 @@ export async function runRecurring(options: {
         schedule.lastRunAt = scheduledFor;
         schedule.lastDocumentId = doc._id;
         schedule.lastError = undefined;
+        scheduleChanged = true;
         documents.push(String(doc._id));
         created += 1;
       } catch (error) {
         if (ownsClaim) await RecurringRun.deleteOne({ schedule: schedule._id, scheduledFor, claimedAt, documentId: { $exists: false } });
         schedule.lastError =
           error instanceof Error ? error.message.slice(0, 300) : 'Could not create the draft';
+        scheduleChanged = true;
         break;
       }
 
       advance(schedule, scheduledFor);
     }
 
-    await schedule.save();
+    if (scheduleChanged) await schedule.save();
   }
 
   return { created, schedules: schedules.length, documents };
