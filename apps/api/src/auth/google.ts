@@ -193,7 +193,7 @@ async function googlePublicKey(kid: string) {
     throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
   }
   try {
-    return createPublicKey({ key: jwk, format: 'jwk' });
+    return createPublicKey({ key: jwk as unknown as JsonWebKey, format: 'jwk' });
   } catch {
     throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
   }
