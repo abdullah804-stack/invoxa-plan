@@ -7,11 +7,7 @@ import { AiUsage } from '../models/aiUsage.js';
 import { requestToday } from './documents.js';
 
 function isDuplicateKey(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: number }).code === 11000
-  );
+  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
 }
 
 /**
@@ -38,11 +34,7 @@ export async function takeAiUse(
       { $group: { _id: null, count: { $sum: '$count' } } },
     ]);
     try {
-      daily = await AiDailyUsage.create({
-        user,
-        day,
-        count: legacy[0]?.count ?? 0,
-      });
+      daily = await AiDailyUsage.create({ user, day, count: legacy[0]?.count ?? 0 });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
       daily = await AiDailyUsage.findOne({ user, day });
@@ -50,10 +42,7 @@ export async function takeAiUse(
   }
 
   if (!daily) {
-    throw new AppError(
-      'AI_FAILED',
-      'The assistant usage counter could not be read.',
-    );
+    throw new AppError('AI_FAILED', 'The assistant usage counter could not be read.');
   }
 
   const usage = await AiDailyUsage.findOneAndUpdate(
