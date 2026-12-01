@@ -251,7 +251,7 @@ async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): 
     );
     if (claimed.matchedCount !== ids.length) {
       await Expense.updateMany(
-        { business: doc.business, billedDocumentId: doc._id },
+        { business: doc.business, billedDocumentId: doc._id, _id: { $in: ids } },
         { $unset: { billedDocumentId: 1 } },
       );
       doc.items = (doc.items ?? []).map((item) => ({
@@ -286,7 +286,7 @@ async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Pro
   );
   if (claimed.matchedCount !== ids.length) {
     await TimeEntry.updateMany(
-      { business: doc.business, billedDocumentId: doc._id },
+      { business: doc.business, billedDocumentId: doc._id, _id: { $in: ids } },
       { $unset: { billedDocumentId: 1 } },
     );
     const idSet = new Set(ids.map(String));
