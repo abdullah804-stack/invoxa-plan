@@ -16,7 +16,7 @@ import { Business } from '../src/models/business.js';
 import { Client } from '../src/models/client.js';
 import { Document } from '../src/models/document.js';
 import { Expense } from '../src/models/expense.js';
-import { Project, TimeEntry } from '../src/models/project.js';
+import { TimeEntry } from '../src/models/project.js';
 import { User } from '../src/models/user.js';
 
 let testApp: TestApp;
