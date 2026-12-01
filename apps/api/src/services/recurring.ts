@@ -58,9 +58,13 @@ async function createDraft(
   schedule: RecurringDocument,
   scheduledFor: string,
 ): Promise<HydratedDocument<DocumentRecord>> {
+  const clientUuid = `rec-${String(schedule._id)}-${scheduledFor}`;
+  const existing = await Document.findOne({ business: schedule.business, clientUuid });
+  if (existing) return existing as HydratedDocument<DocumentRecord>;
+
   const doc = new Document({
     business: schedule.business,
-    clientUuid: `rec-${String(schedule._id)}-${scheduledFor}`,
+    clientUuid,
     docType: 'invoice',
     status: 'draft',
     number: null,
@@ -94,8 +98,17 @@ async function createDraft(
   }) as unknown as HydratedDocument<DocumentRecord>;
 
   applyTotals(doc);
-  await doc.save();
-  return doc;
+  try {
+    await doc.save();
+    return doc;
+  } catch (error) {
+    // A stale lease can overlap a slow worker. The unique business/clientUuid
+    // index ensures both workers converge on one occurrence document.
+    if (!isDuplicateKey(error)) throw error;
+    const raced = await Document.findOne({ business: schedule.business, clientUuid });
+    if (!raced) throw error;
+    return raced as HydratedDocument<DocumentRecord>;
+  }
 }
 
 /**
@@ -125,22 +138,66 @@ export async function runRecurring(options: {
       guard += 1;
       const scheduledFor = schedule.nextRunAt;
 
+      const claimedAt = new Date();
+      let ownsClaim = false;
       try {
         await RecurringRun.create({
           business: schedule.business,
           schedule: schedule._id,
           scheduledFor,
+          claimedAt,
         });
+        ownsClaim = true;
       } catch (error) {
         if (!isDuplicateKey(error)) throw error;
-        advance(schedule, scheduledFor);
-        continue;
+
+        const run = await RecurringRun.findOne({ schedule: schedule._id, scheduledFor });
+        if (run?.documentId) {
+          // Another worker completed the occurrence and recorded its document.
+          schedule.lastRunAt = scheduledFor;
+          schedule.lastDocumentId = run.documentId;
+          advance(schedule, scheduledFor);
+          continue;
+        }
+
+        const existing = await Document.findOne({
+          business: schedule.business,
+          clientUuid: `rec-${String(schedule._id)}-${scheduledFor}`,
+        });
+        if (existing) {
+          await RecurringRun.updateOne(
+            { schedule: schedule._id, scheduledFor, documentId: { $exists: false } },
+            { $set: { documentId: existing._id } },
+          );
+          schedule.lastRunAt = scheduledFor;
+          schedule.lastDocumentId = existing._id;
+          schedule.lastError = undefined;
+          documents.push(String(existing._id));
+          advance(schedule, scheduledFor);
+          continue;
+        }
+
+        // A worker may have died after creating the run marker. Reclaim only
+        // abandoned leases; a currently running worker keeps its claim.
+        const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+        const reclaimed = await RecurringRun.findOneAndUpdate(
+          {
+            schedule: schedule._id,
+            scheduledFor,
+            documentId: { $exists: false },
+            $or: [{ claimedAt: { $exists: false } }, { claimedAt: { $lt: staleBefore } }],
+          },
+          { $set: { claimedAt } },
+          { new: true },
+        );
+        if (!reclaimed) continue;
+        ownsClaim = true;
       }
 
       try {
         const doc = await createDraft(schedule, scheduledFor);
         await RecurringRun.updateOne(
-          { schedule: schedule._id, scheduledFor },
+          { schedule: schedule._id, scheduledFor, claimedAt },
           { $set: { documentId: doc._id } },
         );
         schedule.lastRunAt = scheduledFor;
@@ -149,7 +206,7 @@ export async function runRecurring(options: {
         documents.push(String(doc._id));
         created += 1;
       } catch (error) {
-        await RecurringRun.deleteOne({ schedule: schedule._id, scheduledFor });
+        if (ownsClaim) await RecurringRun.deleteOne({ schedule: schedule._id, scheduledFor, claimedAt, documentId: { $exists: false } });
         schedule.lastError =
           error instanceof Error ? error.message.slice(0, 300) : 'Could not create the draft';
         break;
