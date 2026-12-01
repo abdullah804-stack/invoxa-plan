@@ -45,6 +45,8 @@ const timeEntrySchema = new Schema(
     currency: { type: String, required: true },
     billable: { type: Boolean, default: true },
     billedDocumentId: { type: Schema.Types.ObjectId, ref: 'Document' },
+    /** Stable idempotency key for a timer stop retried after a network failure. */
+    sourceTimerId: { type: Schema.Types.ObjectId, ref: 'Timer' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   {
@@ -55,6 +57,7 @@ const timeEntrySchema = new Schema(
 
 timeEntrySchema.index({ business: 1, projectId: 1, date: -1 });
 timeEntrySchema.index({ business: 1, billedDocumentId: 1 });
+timeEntrySchema.index({ sourceTimerId: 1 }, { unique: true, sparse: true });
 
 export type TimeEntryRecord = InferSchemaType<typeof timeEntrySchema>;
 export const TimeEntry = model('TimeEntry', timeEntrySchema);
