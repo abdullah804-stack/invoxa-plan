@@ -51,10 +51,9 @@ export function AiConsentCard({ onAccept }: { onAccept: () => void }) {
         receipt image to Google Gemini; text visible on the receipt may include names, addresses,
         phone numbers or payment details. Voice transcription sends your recording to Gemini or
         Groq. Ask your books may send your question, with emails and links removed, to classify it.
-        AI writing and payment reminders may send the business name. Reminders also send the relevant
-        invoice's client name, invoice
-        number, outstanding amount, due date and a summary of that client's payment history.
-        Do not submit information you are not authorised to share. AI output is a suggestion: review
+        AI writing and payment reminders may send the business name. Reminders also send the client's
+        name, invoice number, outstanding amount, due date and a summary of payment history.
+        Do not submit information you are not authorised to share. AI output is a suggestion. Review
         every amount, date and statement before using it.
       </Text>
       <Button title="I understand — continue" onPress={onAccept} />
