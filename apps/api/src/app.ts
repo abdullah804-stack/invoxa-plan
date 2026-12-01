@@ -22,7 +22,7 @@ export async function buildApp(config: ApiConfig): Promise<FastifyInstance> {
     bodyLimit: 1024 * 1024,
     // Render terminates TLS at one trusted proxy. Do not trust arbitrary
     // forwarded headers in local development or tests.
-    trustProxy: config.nodeEnv === 'production' ? 1 : false,
+    trustProxy: config.nodeEnv === 'production' ? (_address, hop) => hop === 0 : false,
     logger:
       config.nodeEnv === 'test'
         ? false
