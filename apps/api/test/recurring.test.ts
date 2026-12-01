@@ -225,6 +225,7 @@ describe('recurring invoices', () => {
 
     expect(response.status).toBe(404);
   });
+
   it('recovers a recurring occurrence after a worker crashes with an abandoned claim', async () => {
     const documentId = await createInvoice(testApp, owner);
     const created = await repeat(testApp, owner, documentId);
@@ -248,5 +249,4 @@ describe('recurring invoices', () => {
     const marker = await RecurringRun.findOne({ schedule: scheduleId, scheduledFor });
     expect(marker?.documentId).toBeTruthy();
   });
-
 });
