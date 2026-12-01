@@ -239,6 +239,50 @@ async function referencedExpenses(
   return ids;
 }
 
+async function referencedTimeEntries(
+  projectId: Types.ObjectId | undefined,
+  currency: string,
+  items: DocumentDocument['items'],
+  context: Awaited<ReturnType<typeof resolveTenant>>,
+  docId: string,
+): Promise<Types.ObjectId[]> {
+  const ids = [...new Set((items ?? []).flatMap((item) => item.timeEntryIds ?? []))];
+  if (ids.length === 0) return [];
+  if (!projectId) {
+    throw errors.validation([], 'Tracked time must belong to a project on this invoice.');
+  }
+
+  const entries = (await scoped(TimeEntry, context).find(
+    { _id: { $in: ids } },
+    ids.length,
+  )) as unknown as Array<{
+    _id: Types.ObjectId;
+    projectId: Types.ObjectId;
+    billable?: boolean;
+    currency: string;
+    billedDocumentId?: Types.ObjectId | null;
+  }>;
+  if (entries.length !== ids.length) {
+    throw errors.notFound('One or more tracked time entries could not be found.');
+  }
+
+  for (const entry of entries) {
+    if (!entry.billable) {
+      throw errors.validation([], 'Only billable time can go on an invoice.');
+    }
+    if (String(entry.projectId) !== String(projectId)) {
+      throw errors.validation([], 'Tracked time belongs to another project.');
+    }
+    if (entry.currency !== currency) {
+      throw errors.validation([], `Tracked time is in ${entry.currency}.`);
+    }
+    if (entry.billedDocumentId && String(entry.billedDocumentId) !== docId) {
+      throw errors.conflict('That time entry is already on another invoice.');
+    }
+  }
+  return entries.map((entry) => entry._id);
+}
+
 async function setDocumentBilling(
   doc: DocumentDocument,
   expenseIds: Types.ObjectId[],
