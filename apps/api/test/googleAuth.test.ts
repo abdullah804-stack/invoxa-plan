@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -111,7 +111,7 @@ describe('google sign-in', () => {
 
   it('redeems a short-lived Google exchange code once and never returns it twice', async () => {
     const account = await registerAccount(testApp.request, { businessName: 'OAuth Exchange' });
-    const rawCode = 'exchange-' + randomSuffix() + '-' + randomSuffix();
+    const rawCode = randomBytes(32).toString('base64url');
     await GoogleAuthCode.create({
       codeHash: createHash('sha256').update(rawCode).digest('hex'),
       userId: account.userId,
@@ -126,7 +126,7 @@ describe('google sign-in', () => {
 
   it('rejects an expired Google exchange code', async () => {
     const account = await registerAccount(testApp.request, { businessName: 'Expired Exchange' });
-    const rawCode = 'expired-' + randomSuffix() + '-' + randomSuffix();
+    const rawCode = randomBytes(32).toString('base64url');
     await GoogleAuthCode.create({
       codeHash: createHash('sha256').update(rawCode).digest('hex'),
       userId: account.userId,
