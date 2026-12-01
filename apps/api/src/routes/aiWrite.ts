@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { redactPersonalData } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
 import { AppError, errors } from '../errors.js';
@@ -99,13 +100,13 @@ export const aiWriteRoutes: FastifyPluginAsync<AiWriteRouteOptions> = async (app
             `Write in the language with code "${business.language ?? 'en'}".`,
             KIND_BRIEF[input.kind],
             `Business name: ${business.name}. Sign off with it only when the text is a note to a client.`,
-            input.clientName ? `Client: ${input.clientName}` : 'No client name was given.',
-            input.projectTitle ? `Project: ${input.projectTitle}` : '',
+            input.clientName ? `Client: ${redactPersonalData(input.clientName)}` : 'No client name was given.',
+            input.projectTitle ? `Project: ${redactPersonalData(input.projectTitle)}` : '',
             'Do not invent prices, dates, discounts, guarantees or legal claims. Never mention AI.',
           ]
             .filter(Boolean)
             .join('\n'),
-          user: `Brief: ${input.brief}`,
+          user: `Brief: ${redactPersonalData(input.brief)}`,
           schema: WRITE_SCHEMA,
           shape: WRITE_SHAPE,
           maxOutputTokens: 700,
