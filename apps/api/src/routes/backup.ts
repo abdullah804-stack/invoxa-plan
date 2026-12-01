@@ -312,6 +312,8 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           active: schedule.active ?? true,
         })),
         expenses: expenses.map((expense) => ({
+          backupId: expense.backupId ?? String(expense._id),
+          wasBilled: Boolean(expense.billedDocumentId),
           date: expense.date,
           category: expense.category,
           description: expense.description,
@@ -325,6 +327,8 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           billable: expense.billable ?? false,
         })),
         timeEntries: timeEntries.map((entry) => ({
+          backupId: entry.backupId ?? String(entry._id),
+          wasBilled: Boolean(entry.billedDocumentId),
           projectName: projectNames.get(String(entry.projectId)) ?? 'Unknown project',
           date: entry.date,
           minutes: entry.minutes,
@@ -563,19 +567,30 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
       }
 
       const expenses = scoped(Expense, context);
-      const knownExpenses = new Set(
-        (await findAll(expenses)).map(
+      const existingExpenses = await findAll(expenses);
+      const knownExpenseIds = new Set(
+        existingExpenses.flatMap((expense) => [
+          String(expense._id),
+          ...(expense.backupId ? [expense.backupId] : []),
+        ]),
+      );
+      const knownExpenseContent = new Set(
+        existingExpenses.map(
           (expense) =>
             `${expense.date}|${expense.amount}|${expense.currency}|${expense.description}`,
         ),
       );
       for (const row of input.expenses) {
         const key = `${row.date}|${row.amount}|${row.currency}|${row.description}`;
-        if (knownExpenses.has(key)) {
+        if (
+          (row.backupId && knownExpenseIds.has(row.backupId)) ||
+          (!row.backupId && knownExpenseContent.has(key))
+        ) {
           skipped.expenses += 1;
           continue;
         }
         await expenses.create({
+          ...(row.backupId ? { backupId: row.backupId } : {}),
           date: row.date,
           category: row.category,
           description: row.description,
@@ -584,16 +599,26 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           currency: row.currency,
           ...(row.taxMinor !== undefined ? { taxMinor: row.taxMinor } : {}),
           ...(row.notes ? { notes: row.notes } : {}),
-          billable: row.billable,
+          // A billable record that was already on an invoice must not become
+          // billable again when its backup is restored elsewhere.
+          billable: row.wasBilled ? false : row.billable,
           createdBy: new Types.ObjectId(context.userId),
         });
-        knownExpenses.add(key);
+        if (row.backupId) knownExpenseIds.add(row.backupId);
+        knownExpenseContent.add(key);
         restored.expenses += 1;
       }
 
       const timeEntries = scoped(TimeEntry, context);
-      const knownTime = new Set(
-        (await findAll(timeEntries)).map(
+      const existingTime = await findAll(timeEntries);
+      const knownTimeIds = new Set(
+        existingTime.flatMap((entry) => [
+          String(entry._id),
+          ...(entry.backupId ? [entry.backupId] : []),
+        ]),
+      );
+      const knownTimeContent = new Set(
+        existingTime.map(
           (entry) => `${entry.projectId}|${entry.date}|${entry.minutes}|${entry.description}`,
         ),
       );
@@ -604,21 +629,26 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           continue;
         }
         const key = `${project._id}|${row.date}|${row.minutes}|${row.description}`;
-        if (knownTime.has(key)) {
+        if (
+          (row.backupId && knownTimeIds.has(row.backupId)) ||
+          (!row.backupId && knownTimeContent.has(key))
+        ) {
           skipped.timeEntries += 1;
           continue;
         }
         await timeEntries.create({
+          ...(row.backupId ? { backupId: row.backupId } : {}),
           projectId: project._id,
           date: row.date,
           minutes: row.minutes,
           description: row.description,
           hourlyRateMinor: row.hourlyRateMinor,
           currency: row.currency,
-          billable: row.billable,
+          billable: row.wasBilled ? false : row.billable,
           createdBy: new Types.ObjectId(context.userId),
         });
-        knownTime.add(key);
+        if (row.backupId) knownTimeIds.add(row.backupId);
+        knownTimeContent.add(key);
         restored.timeEntries += 1;
       }
 
