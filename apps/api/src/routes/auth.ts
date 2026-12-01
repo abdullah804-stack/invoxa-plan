@@ -28,6 +28,17 @@ import { parseOrThrow } from '../validation.js';
 
 const googleExchangeSchema = z.object({ code: z.string().min(32).max(128) });
 
+function googleStateCookie(value: string, maxAge: number, secure: boolean): string {
+  return [
+    `invoxa_google_state=${value}`,
+    'Path=/api/v1/auth/google',
+    `Max-Age=${maxAge}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    ...(secure ? ['Secure'] : []),
+  ].join('; ');
+}
+
 interface AuthRouteOptions {
   config: ApiConfig;
 }
@@ -201,12 +212,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       const nonce = randomBytes(32).toString('base64url');
       const secureCookie =
         new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
-      reply.header(
-        'set-cookie',
-        `invoxa_google_state=${nonce}; Path=/api/v1/auth/google; Max-Age=600; HttpOnly; SameSite=Lax${
-          secureCookie ? '; Secure' : ''
-        }`,
-      );
+      reply.header('set-cookie', googleStateCookie(nonce, 600, secureCookie));
       return reply.redirect(
         buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce)),
       );
@@ -260,12 +266,9 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
           'That Google sign-in was not started in this browser. Try again.',
         );
       }
-      reply.header(
-        'set-cookie',
-        `invoxa_google_state=; Path=/api/v1/auth/google; Max-Age=0; HttpOnly; SameSite=Lax${
-          new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:' ? '; Secure' : ''
-        }`,
-      );
+      const secureCookie =
+        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      reply.header('set-cookie', googleStateCookie('', 0, secureCookie));
       const back = new URL(redirect);
 
       try {
