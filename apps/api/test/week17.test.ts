@@ -592,10 +592,8 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
         ],
       });
     expect(updated.body.results[0].status).toBe('updated');
-    const releasedTime = await TimeEntry.findById(time.body.entry.id);
-    expect(releasedTime?.billedDocumentId).toBeUndefined();
-    const releasedExpense = await Expense.findById(expense.body.expense.id);
-    expect(releasedExpense?.billedDocumentId).toBeUndefined();
+    expect((await TimeEntry.findById(time.body.entry.id))?.billedDocumentId).toBeUndefined();
+    expect((await Expense.findById(expense.body.expense.id))?.billedDocumentId).toBeUndefined();
   });
   it('returns 404, never 403, for another business’s statement', async () => {
     const seeded = await seedInvoice(owner);
