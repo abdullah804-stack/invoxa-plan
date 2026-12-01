@@ -175,7 +175,7 @@ describe('AI drafting', () => {
         .post('/api/v1/ai/draft')
         .set(headersFor(account))
         .send({ prompt: 'Design work for Acme' });
-      expect(first.status).toBe(200);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
 
       const created = await capped
         .request()
