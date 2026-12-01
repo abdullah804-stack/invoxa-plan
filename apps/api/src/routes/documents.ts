@@ -240,7 +240,7 @@ async function referencedExpenses(
 }
 
 async function referencedTimeEntries(
-  projectId: Types.ObjectId | undefined,
+  projectId: Types.ObjectId | null | undefined,
   currency: string,
   items: DocumentDocument['items'],
   context: Awaited<ReturnType<typeof resolveTenant>>,
