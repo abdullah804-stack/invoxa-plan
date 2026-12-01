@@ -255,7 +255,7 @@ async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): 
         { $unset: { billedDocumentId: 1 } },
       );
       doc.items = (doc.items ?? []).map((item) => ({
-        ...item.toObject?.() ?? item,
+        ...(item.toObject?.() ?? item),
         expenseIds: (item.expenseIds ?? []).filter((id) => !ids.some((claimedId) => String(claimedId) === id)),
       })) as typeof doc.items;
       applyTotals(doc);
