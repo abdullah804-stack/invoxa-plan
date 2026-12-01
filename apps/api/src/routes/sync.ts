@@ -210,7 +210,7 @@ async function markBillingLinks(
       ...(item.toObject?.() ?? item),
       expenseIds: (item.expenseIds ?? []).filter((id) => !expenseSet.has(id)),
       timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !timeSet.has(id)),
-    })) as typeof doc.items;
+    })) as unknown as typeof doc.items;
     applyTotals(doc);
     await doc.save();
     throw new Error(
