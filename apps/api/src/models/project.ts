@@ -37,6 +37,8 @@ export const Project = model('Project', projectSchema);
 const timeEntrySchema = new Schema(
   {
     business: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
+    /** Stable identity carried across business backup/restore operations. */
+    backupId: { type: String, trim: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
     date: { type: String, required: true },
     minutes: { type: Number, required: true },
@@ -58,6 +60,7 @@ const timeEntrySchema = new Schema(
 timeEntrySchema.index({ business: 1, projectId: 1, date: -1 });
 timeEntrySchema.index({ business: 1, billedDocumentId: 1 });
 timeEntrySchema.index({ sourceTimerId: 1 }, { unique: true, sparse: true });
+timeEntrySchema.index({ business: 1, backupId: 1 }, { unique: true, sparse: true });
 
 export type TimeEntryRecord = InferSchemaType<typeof timeEntrySchema>;
 export const TimeEntry = model('TimeEntry', timeEntrySchema);
