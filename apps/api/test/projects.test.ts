@@ -413,5 +413,4 @@ describe('projects and tracked time', () => {
     expect(entries.body.entries).toHaveLength(1);
     expect(entries.body.entries[0].billedDocumentId).toBe(timeDrafts[0].id);
   });
-
 });
