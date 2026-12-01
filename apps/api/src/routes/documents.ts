@@ -277,32 +277,85 @@ async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): 
   );
 }
 
+async function referencedTimeEntries(
+  projectId: Types.ObjectId | undefined,
+  currency: string,
+  items: DocumentDocument['items'],
+  context: Awaited<ReturnType<typeof resolveTenant>>,
+  docId: string,
+): Promise<Types.ObjectId[]> {
+  const ids = [...new Set((items ?? []).flatMap((item) => item.timeEntryIds ?? []))];
+  if (ids.length === 0) return [];
+  if (!projectId) {
+    throw errors.badRequest('Tracked time must belong to a project on this invoice.');
+  }
+
+  const entries = (await scoped(TimeEntry, context).find(
+    { _id: { $in: ids } },
+    ids.length,
+  )) as unknown as Array<{
+    _id: Types.ObjectId;
+    projectId: Types.ObjectId;
+    billable?: boolean;
+    currency: string;
+    billedDocumentId?: Types.ObjectId | null;
+  }>;
+  if (entries.length !== ids.length) {
+    throw errors.notFound('One or more tracked time entries could not be found.');
+  }
+
+  for (const entry of entries) {
+    if (!entry.billable) throw errors.badRequest('Only billable time can go on an invoice.');
+    if (String(entry.projectId) !== String(projectId)) {
+      throw errors.badRequest('Tracked time belongs to another project.');
+    }
+    if (entry.currency !== currency) {
+      throw errors.badRequest(`Tracked time is in ${entry.currency}.`);
+    }
+    if (entry.billedDocumentId && String(entry.billedDocumentId) !== docId) {
+      throw errors.conflict('That time entry is already on another invoice.');
+    }
+  }
+  return entries.map((entry) => entry._id);
+}
+
 async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
-  if (ids.length === 0) return;
-  const claimed = await TimeEntry.updateMany(
+  if (ids.length > 0) {
+    const claimed = await TimeEntry.updateMany(
+      {
+        business: doc.business,
+        _id: { $in: ids },
+        billable: true,
+        $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+      },
+      { $set: { billedDocumentId: doc._id } },
+    );
+    if (claimed.matchedCount !== ids.length) {
+      await TimeEntry.updateMany(
+        { business: doc.business, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+      const idSet = new Set(ids.map(String));
+      doc.items = (doc.items ?? []).map((item) => ({
+        ...(item.toObject?.() ?? item),
+        timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !idSet.has(id)),
+      })) as typeof doc.items;
+      applyTotals(doc);
+      await doc.save();
+      throw errors.conflict(
+        'Some time entries were billed by another request. Refresh and try again.',
+      );
+    }
+  }
+
+  await TimeEntry.updateMany(
     {
       business: doc.business,
-      _id: { $in: ids },
-      billable: true,
-      $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+      billedDocumentId: doc._id,
+      ...(ids.length > 0 ? { _id: { $nin: ids } } : {}),
     },
-    { $set: { billedDocumentId: doc._id } },
+    { $unset: { billedDocumentId: 1 } },
   );
-  if (claimed.matchedCount !== ids.length) {
-    await TimeEntry.updateMany(
-      { business: doc.business, billedDocumentId: doc._id, _id: { $in: ids } },
-      { $unset: { billedDocumentId: 1 } },
-    );
-    const idSet = new Set(ids.map(String));
-    doc.items = (doc.items ?? []).filter(
-      (item) => !(item.timeEntryIds ?? []).some((id) => idSet.has(id)),
-    ) as typeof doc.items;
-    applyTotals(doc);
-    await doc.save();
-    throw errors.conflict(
-      'Some time entries were billed by another request. Refresh and try again.',
-    );
-  }
 }
 
 export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (app, { config }) => {
@@ -542,11 +595,17 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
         throw error;
       });
 
-    const billed =
-      project && input.billProjectTime ? await addProjectTime(doc, project, context) : [];
+    if (project && input.billProjectTime) await addProjectTime(doc, project, context);
+    const timeEntryIds = await referencedTimeEntries(
+      doc.projectId,
+      doc.currency,
+      doc.items,
+      context,
+      String(doc._id),
+    );
     applyTotals(doc);
     await doc.save();
-    await markTimeBilled(doc, billed);
+    await markTimeBilled(doc, timeEntryIds);
     await setExpenseBilling(doc, expenseIds);
 
     await logActivity(context, {
@@ -641,7 +700,7 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
       })) as typeof doc.items;
     }
     const expenseIds = await referencedExpenses(
-      doc.currency,
+      input.currency ?? doc.currency,
       doc.items ?? [],
       context,
       String(doc._id),
@@ -667,12 +726,19 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
       input.billProjectTime && doc.projectId
         ? await draftProject(context, String(doc.projectId))
         : null;
-    const billed = project ? await addProjectTime(doc, project, context) : [];
+    if (project) await addProjectTime(doc, project, context);
+    const timeEntryIds = await referencedTimeEntries(
+      doc.projectId,
+      input.currency ?? doc.currency,
+      doc.items,
+      context,
+      String(doc._id),
+    );
 
     assertDates(doc.issueDate ?? undefined, doc.dueDate ?? undefined);
     applyTotals(doc);
     await doc.save();
-    await markTimeBilled(doc, billed);
+    await markTimeBilled(doc, timeEntryIds);
     await setExpenseBilling(doc, expenseIds);
 
     return { document: serializeDocument(doc, requestToday(request)) };
