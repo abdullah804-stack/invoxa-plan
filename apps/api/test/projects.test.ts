@@ -364,4 +364,54 @@ describe('projects and tracked time', () => {
       .set(headersFor(owner));
     expect(deleted.status).toBe(409);
   });
+  it('does not create duplicate time entries when two timer-stop requests race', async () => {
+    const { project } = await setupProject(testApp, owner);
+    const started = await testApp
+      .request()
+      .post('/api/v1/timer/start')
+      .set(headersFor(owner))
+      .send({ projectId: project.id, description: 'Concurrent timer stop' });
+    expect(started.status).toBe(201);
+
+    const stop = () =>
+      testApp.request().post('/api/v1/timer/stop').set(headersFor(owner)).send({});
+    const responses = await Promise.all([stop(), stop()]);
+    expect(responses.some((response) => response.status === 200)).toBe(true);
+    expect(responses.every((response) => [200, 409].includes(response.status))).toBe(true);
+
+    const entries = await testApp
+      .request()
+      .get(`/api/v1/time-entries?projectId=${project.id}`)
+      .set(headersFor(owner));
+    expect(entries.status).toBe(200);
+    expect(entries.body.entries).toHaveLength(1);
+    expect(entries.body.entries[0].description).toBe('Concurrent timer stop');
+  });
+
+  it('does not bill the same time entries into two concurrent project invoices', async () => {
+    const { project } = await setupProject(testApp, owner);
+    await addTime(testApp, owner, project.id, { minutes: 45 });
+
+    const bill = () =>
+      testApp.request().post(`/api/v1/projects/${project.id}/bill`).set(headersFor(owner)).send({});
+    const responses = await Promise.all([bill(), bill()]);
+    expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
+    expect(responses.every((response) => [200, 400, 409].includes(response.status))).toBe(true);
+
+    const drafts = await testApp
+      .request()
+      .get('/api/v1/invoices?status=draft')
+      .set(headersFor(owner));
+    const timeDrafts = drafts.body.documents.filter(
+      (document: { source?: string }) => document.source === 'time',
+    );
+    expect(timeDrafts).toHaveLength(1);
+    const entries = await testApp
+      .request()
+      .get(`/api/v1/time-entries?projectId=${project.id}`)
+      .set(headersFor(owner));
+    expect(entries.body.entries).toHaveLength(1);
+    expect(entries.body.entries[0].billedDocumentId).toBe(timeDrafts[0].id);
+  });
+
 });
