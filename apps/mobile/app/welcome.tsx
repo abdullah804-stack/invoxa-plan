@@ -1,6 +1,7 @@
 import { APP_TAGLINE } from '@invoxa/shared';
 import { useRouter } from 'expo-router';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import logo from '../assets/icon.png';
 import { Button } from '../src/components/Button';
 import { Screen } from '../src/components/Screen';
 import { radius, spacing, typeScale } from '../src/theme/tokens';
@@ -14,11 +15,7 @@ export default function WelcomeScreen() {
     <Screen edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.container}>
         <View style={styles.hero}>
-          <Image
-            source={require('../assets/icon.png')}
-            style={styles.mark}
-            accessibilityLabel="Invoxa logo"
-          />
+          <Image source={logo} style={styles.mark} accessibilityLabel="Invoxa logo" />
           <Text style={[styles.name, { color: colors.text }]}>Invoxa</Text>
           <Text style={[styles.tagline, { color: colors.text }]}>{APP_TAGLINE}</Text>
           <Text style={[styles.blurb, { color: colors.textMuted }]}>
