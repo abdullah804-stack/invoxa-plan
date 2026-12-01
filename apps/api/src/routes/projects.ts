@@ -487,7 +487,9 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
         { $unset: { billedDocumentId: 1 } },
       );
       await doc.deleteOne();
-      throw errors.conflict('Some time entries were billed by another request. Refresh and try again.');
+      throw errors.conflict(
+        'Some time entries were billed by another request. Refresh and try again.',
+      );
     }
 
     return {
@@ -537,7 +539,11 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
         startedAt: new Date(),
       })) as unknown as TimerDocument;
     } catch (error) {
-      if (typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { code?: number }).code === 11000
+      ) {
         throw errors.conflict('A timer is already running. Stop it first.');
       }
       throw error;
@@ -591,7 +597,11 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
     } catch (error) {
       // A competing upsert can win the sparse unique index between lookup and
       // insert. Read its committed row rather than retrying an unsafe insert.
-      if (typeof error !== 'object' || error === null || (error as { code?: number }).code !== 11000) {
+      if (
+        typeof error !== 'object' ||
+        error === null ||
+        (error as { code?: number }).code !== 11000
+      ) {
         throw error;
       }
       entry = await TimeEntry.findOne({ sourceTimerId: timerId });
