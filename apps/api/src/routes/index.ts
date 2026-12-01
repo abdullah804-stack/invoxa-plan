@@ -4,6 +4,7 @@ import type { ApiConfig } from '../config.js';
 import { activityRoutes } from './activity.js';
 import { aiRoutes } from './ai.js';
 import { aiReminderRoutes } from './aiReminder.js';
+import { aiWriteRoutes } from './aiWrite.js';
 import { askRoutes } from './ask.js';
 import { businessRoutes } from './business.js';
 import { authRoutes } from './auth.js';
@@ -35,6 +36,7 @@ export async function registerRoutes(app: FastifyInstance, config: ApiConfig): P
       await api.register(reportRoutes, { config });
       await api.register(aiRoutes, { config });
       await api.register(aiReminderRoutes, { config });
+      await api.register(aiWriteRoutes, { config });
       await api.register(askRoutes, { config });
       await api.register(recurringRoutes, { config });
       await api.register(reminderRoutes, { config });

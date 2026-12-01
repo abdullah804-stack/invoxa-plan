@@ -398,6 +398,12 @@ export default function DashboardScreen() {
                 hint="Who owes me?"
                 onPress={() => router.push('/ask')}
               />
+              <QuickTile
+                icon="create-outline"
+                title="Write"
+                hint="Scope and terms"
+                onPress={() => router.push('/write')}
+              />
             </View>
           </View>
         </Reveal>
