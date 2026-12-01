@@ -143,7 +143,7 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
   if (!claims.sub || !claims.email) {
     throw errors.unauthenticated('Google did not share an email address for that account.');
   }
-  if (claims.email_verified === false || claims.email_verified === 'false') {
+  if (claims.email_verified !== true && claims.email_verified !== 'true') {
     throw errors.unauthenticated('Confirm your Google email address first.');
   }
 
