@@ -241,10 +241,27 @@ async function referencedExpenses(
 
 async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
   if (ids.length > 0) {
-    await Expense.updateMany(
-      { business: doc.business, _id: { $in: ids } },
+    const claimed = await Expense.updateMany(
+      {
+        business: doc.business,
+        _id: { $in: ids },
+        $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+      },
       { $set: { billedDocumentId: doc._id } },
     );
+    if (claimed.matchedCount !== ids.length) {
+      await Expense.updateMany(
+        { business: doc.business, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+      doc.items = (doc.items ?? []).map((item) => ({
+        ...item.toObject?.() ?? item,
+        expenseIds: (item.expenseIds ?? []).filter((id) => !ids.some((claimedId) => String(claimedId) === id)),
+      })) as typeof doc.items;
+      applyTotals(doc);
+      await doc.save();
+      throw errors.conflict('One or more expenses were attached to another invoice. Refresh and try again.');
+    }
   }
   await Expense.updateMany(
     {
@@ -258,10 +275,28 @@ async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): 
 
 async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
   if (ids.length === 0) return;
-  await TimeEntry.updateMany(
-    { business: doc.business, _id: { $in: ids } },
+  const claimed = await TimeEntry.updateMany(
+    {
+      business: doc.business,
+      _id: { $in: ids },
+      billable: true,
+      $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+    },
     { $set: { billedDocumentId: doc._id } },
   );
+  if (claimed.matchedCount !== ids.length) {
+    await TimeEntry.updateMany(
+      { business: doc.business, billedDocumentId: doc._id },
+      { $unset: { billedDocumentId: 1 } },
+    );
+    const idSet = new Set(ids.map(String));
+    doc.items = (doc.items ?? []).filter(
+      (item) => !(item.timeEntryIds ?? []).some((id) => idSet.has(id)),
+    ) as typeof doc.items;
+    applyTotals(doc);
+    await doc.save();
+    throw errors.conflict('Some time entries were billed by another request. Refresh and try again.');
+  }
 }
 
 export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (app, { config }) => {
