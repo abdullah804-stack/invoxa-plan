@@ -256,11 +256,15 @@ async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): 
       );
       doc.items = (doc.items ?? []).map((item) => ({
         ...(item.toObject?.() ?? item),
-        expenseIds: (item.expenseIds ?? []).filter((id) => !ids.some((claimedId) => String(claimedId) === id)),
+        expenseIds: (item.expenseIds ?? []).filter(
+          (id) => !ids.some((claimedId) => String(claimedId) === id),
+        ),
       })) as typeof doc.items;
       applyTotals(doc);
       await doc.save();
-      throw errors.conflict('One or more expenses were attached to another invoice. Refresh and try again.');
+      throw errors.conflict(
+        'One or more expenses were attached to another invoice. Refresh and try again.',
+      );
     }
   }
   await Expense.updateMany(
@@ -295,7 +299,9 @@ async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Pro
     ) as typeof doc.items;
     applyTotals(doc);
     await doc.save();
-    throw errors.conflict('Some time entries were billed by another request. Refresh and try again.');
+    throw errors.conflict(
+      'Some time entries were billed by another request. Refresh and try again.',
+    );
   }
 }
 
