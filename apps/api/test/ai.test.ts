@@ -169,6 +169,7 @@ describe('AI drafting', () => {
     const capped = await makeApp({ geminiApiKey: 'test-gemini-key', aiDailyLimit: 1 });
     try {
       const account = await registerAccount(capped.request, { businessName: 'First business' });
+      stubGemini(GOOD_REPLY);
       const first = await capped
         .request()
         .post('/api/v1/ai/draft')
