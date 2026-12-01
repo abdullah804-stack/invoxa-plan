@@ -55,7 +55,7 @@ async function validateSyncedDraft(
   input: DocumentInput,
   clientId: string | null,
   documentId: string | null,
-): Promise<Types.ObjectId[]> {
+): Promise<{ expenseIds: Types.ObjectId[]; timeEntryIds: Types.ObjectId[] }> {
   if (input.issueDate && input.dueDate && !dueDateIsValid(input.issueDate, input.dueDate)) {
     throw new Error('Due date cannot be before the issue date');
   }
