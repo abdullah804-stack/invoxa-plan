@@ -189,7 +189,7 @@ describe('projects and tracked time', () => {
     expect(released.body.totals.unbilledMinutes).toBe(120);
   });
 
-  it('pulls unbilled project time into a draft and releases it when the link is cleared', async () => {
+  it('adds and releases unbilled project time on a draft', async () => {
     const { project, clientId } = await setupProject(testApp, owner);
     await addTime(testApp, owner, project.id, { minutes: 90 });
     await addTime(testApp, owner, project.id, { minutes: 30 });
