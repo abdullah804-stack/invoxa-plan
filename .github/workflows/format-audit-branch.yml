@@ -1,0 +1,42 @@
+name: Format audit branch
+on:
+  push:
+    branches:
+      - audit/functional-security-hardening
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.ref == 'refs/heads/audit/functional-security-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/functional-security-hardening
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Format the audited files
+        run: >
+          npx prettier --write
+          apps/api/src/auth/google.ts
+          apps/api/src/routes/auth.ts
+          apps/api/src/routes/projects.ts
+          apps/api/src/services/aiUsage.ts
+          apps/api/test/projects.test.ts
+          apps/api/test/week17.test.ts
+          apps/mobile/src/components/AiConsent.tsx
+      - name: Commit formatting if needed
+        run: |
+          if git diff --quiet; then
+            echo "Already formatted"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/api/src/auth/google.ts apps/api/src/routes/auth.ts apps/api/src/routes/projects.ts apps/api/src/services/aiUsage.ts apps/api/test/projects.test.ts apps/api/test/week17.test.ts apps/mobile/src/components/AiConsent.tsx
+          git commit -m "Apply Prettier formatting to audit fixes"
+          git push origin HEAD:audit/functional-security-hardening
