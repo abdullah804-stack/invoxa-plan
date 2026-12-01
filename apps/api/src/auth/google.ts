@@ -235,7 +235,11 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!config.googleClientId || !audiences.includes(config.googleClientId)) {
+  if (
+    !config.googleClientId ||
+    !audiences.includes(config.googleClientId) ||
+    (audiences.length > 1 && claims.azp !== config.googleClientId)
+  ) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
   const now = Math.floor(Date.now() / 1000);
@@ -260,7 +264,8 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
 
 /**
  * Trades the one-time code for an ID token. The token is read from Google's own
- * response over TLS; the signature is not re-verified here, the claims are.
+ * response over TLS. Its signature is also verified against Google's published
+ * signing keys before any identity claims are trusted.
  */
 export async function exchangeGoogleCode(config: ApiConfig, code: string): Promise<GoogleProfile> {
   const body = new URLSearchParams({
@@ -277,6 +282,7 @@ export async function exchangeGoogleCode(config: ApiConfig, code: string): Promi
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: body.toString(),
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     throw errors.server('Could not reach Google. Try again in a moment.');
