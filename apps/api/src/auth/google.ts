@@ -169,7 +169,10 @@ async function fetchGoogleSigningKeys(): Promise<GoogleSigningKey[]> {
 
   const cacheControl = response.headers.get('cache-control') ?? '';
   const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] ?? 0);
-  const ttl = maxAge > 0 ? Math.min(maxAge * 1000, 6 * 60 * 60 * 1000) : GOOGLE_CERTS_FALLBACK_TTL_MS;
+  const ttl =
+    maxAge > 0
+      ? Math.min(maxAge * 1000, 6 * 60 * 60 * 1000)
+      : GOOGLE_CERTS_FALLBACK_TTL_MS;
   googleSigningKeys = { keys, expiresAt: Date.now() + ttl };
   return keys;
 }
