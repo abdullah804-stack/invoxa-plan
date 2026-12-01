@@ -254,7 +254,12 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
   ) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
-  if (typeof claims.sub !== 'string' || typeof claims.email !== 'string' || !claims.sub || !claims.email) {
+  if (
+    typeof claims.sub !== 'string' ||
+    typeof claims.email !== 'string' ||
+    !claims.sub ||
+    !claims.email
+  ) {
     throw errors.unauthenticated('Google did not share an email address for that account.');
   }
   if (claims.email_verified !== true && claims.email_verified !== 'true') {
