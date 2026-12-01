@@ -11,6 +11,7 @@ import { Monogram } from '../../src/components/Monogram';
 import { ReminderSheet } from '../../src/components/ReminderSheet';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
+import { SectionHeader } from '../../src/components/SectionHeader';
 import { Skeleton, SkeletonRows } from '../../src/components/Skeleton';
 import { WeekCard } from '../../src/components/WeekCard';
 import { ErrorState } from '../../src/components/States';
@@ -37,44 +38,6 @@ function greeting(): string {
 }
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-function QuickTile({
-  icon,
-  title,
-  hint,
-  onPress,
-}: {
-  icon: IconName;
-  title: string;
-  hint: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${hint}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.tile,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      <IconTile name={icon} size={38} />
-      <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
-        {title}
-      </Text>
-      <Text style={[styles.tileHint, { color: colors.textMuted }]} numberOfLines={2}>
-        {hint}
-      </Text>
-    </Pressable>
-  );
-}
 
 type NextPayment = {
   id: string;
@@ -330,6 +293,52 @@ export default function DashboardScreen() {
   const nextPayment = nextPaymentFor(summary.data, reminders.data);
   const chase = chaseFor(reminders.data);
 
+  // The whole app in one quiet list: every tool says in one line what it does.
+  const tools: { icon: IconName; title: string; hint: string; onPress: () => void }[] = [
+    {
+      icon: 'wallet-outline',
+      title: 'Expenses',
+      hint: 'What you spent, and this month',
+      onPress: () => router.push('/expenses'),
+    },
+    {
+      icon: 'stats-chart-outline',
+      title: 'Reports',
+      hint: 'Cash flow, tax and statements',
+      onPress: () => router.push('/reports'),
+    },
+    ...(canUseAi
+      ? [
+          {
+            icon: 'chatbubbles-outline' as IconName,
+            title: 'Ask your books',
+            hint: 'Who owes me? How much this year?',
+            onPress: () => router.push('/ask'),
+          },
+        ]
+      : []),
+    ...(canUseAi
+      ? [
+          {
+            icon: 'create-outline' as IconName,
+            title: 'Write it',
+            hint: 'Scope, terms and statement notes',
+            onPress: () => router.push('/write'),
+          },
+        ]
+      : []),
+    ...(canCreate
+      ? [
+          {
+            icon: 'repeat-outline' as IconName,
+            title: 'Repeat an invoice',
+            hint: 'Same lines, your usual prices',
+            onPress: () => router.push('/quick'),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Screen edges={['top', 'left', 'right']}>
       <ScrollView
@@ -357,54 +366,6 @@ export default function DashboardScreen() {
               </Text>
             </View>
             <Monogram name={businessName} size={46} />
-          </View>
-        </Reveal>
-
-        <Reveal delay={60}>
-          <View style={styles.shortcuts}>
-            <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Shortcuts</Text>
-            <View style={styles.tiles}>
-              {canCreate ? (
-                <QuickTile
-                  icon="add"
-                  title="New invoice"
-                  hint="Start a fresh one"
-                  onPress={() => router.push('/document/new?docType=invoice')}
-                />
-              ) : null}
-              {canUseAi ? (
-                <QuickTile
-                  icon="sparkles-outline"
-                  title="Describe it"
-                  hint="One sentence is enough"
-                  onPress={() => router.push('/document/ai')}
-                />
-              ) : null}
-              <QuickTile
-                icon="wallet-outline"
-                title="Expenses"
-                hint="What you spent"
-                onPress={() => router.push('/expenses')}
-              />
-              <QuickTile
-                icon="stats-chart-outline"
-                title="Reports"
-                hint="Cash flow and tax"
-                onPress={() => router.push('/reports')}
-              />
-              <QuickTile
-                icon="chatbubbles-outline"
-                title="Ask"
-                hint="Who owes me?"
-                onPress={() => router.push('/ask')}
-              />
-              <QuickTile
-                icon="create-outline"
-                title="Write"
-                hint="Scope and terms"
-                onPress={() => router.push('/write')}
-              />
-            </View>
           </View>
         </Reveal>
 
@@ -471,6 +432,65 @@ export default function DashboardScreen() {
               </Card>
             )}
 
+            <Reveal delay={120}>
+              <View style={styles.actionsRow}>
+                {canCreate ? (
+                  <Button
+                    title="New invoice"
+                    icon="add"
+                    onPress={() => router.push('/document/new?docType=invoice')}
+                    style={styles.actionButton}
+                  />
+                ) : null}
+                {canUseAi ? (
+                  <Button
+                    title="Describe it"
+                    icon="sparkles-outline"
+                    variant="secondary"
+                    onPress={() => router.push('/document/ai')}
+                    style={styles.actionButton}
+                  />
+                ) : null}
+              </View>
+            </Reveal>
+
+            {chase.length > 0 ? (
+              <View style={styles.section}>
+                <SectionHeader
+                  title="Chase today"
+                  meta={`${reminders.data?.overdue.length ?? 0} overdue`}
+                  actionLabel="All invoices"
+                  onAction={() => router.push('/invoices')}
+                />
+                <Card style={styles.listCard}>
+                  {chase.map((item, index) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        index > 0 ? [styles.separator, { borderTopColor: colors.border }] : null,
+                      ]}
+                    >
+                      <ChaseRow
+                        item={item}
+                        onOpen={() => router.push(`/document/${item.id}`)}
+                        onRemind={() =>
+                          setReminderTarget({
+                            id: item.id,
+                            clientName: item.clientName,
+                            number: item.number,
+                            amount: item.balance,
+                            currency: item.currency,
+                            dueDate: item.dueDate,
+                            daysUntilDue: item.daysUntilDue,
+                          })
+                        }
+                      />
+                    </View>
+                  ))}
+                </Card>
+              </View>
+            ) : null}
+
             <Reveal delay={140}>
               <CountsStrip counts={data.counts} />
             </Reveal>
@@ -481,7 +501,7 @@ export default function DashboardScreen() {
               </Reveal>
             ) : null}
 
-            {nextPayment ? (
+            {nextPayment && chase.length === 0 ? (
               <Reveal delay={180}>
                 <Pressable
                   accessibilityRole="button"
@@ -587,56 +607,48 @@ export default function DashboardScreen() {
               </Reveal>
             ) : null}
 
-            {chase.length > 0 ? (
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>Chase today</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="See all invoices"
-                    onPress={() => router.push('/invoices')}
-                    hitSlop={8}
+            <View style={styles.section}>
+              <SectionHeader title="Tools" />
+              <Card style={styles.listCard}>
+                {tools.map((tool, index) => (
+                  <View
+                    key={tool.title}
+                    style={[
+                      index > 0 ? [styles.separator, { borderTopColor: colors.border }] : null,
+                    ]}
                   >
-                    <Text style={[styles.seeAll, { color: colors.textMuted }]}>See all</Text>
-                  </Pressable>
-                </View>
-                <Card style={styles.listCard}>
-                  {chase.map((item, index) => (
-                    <View
-                      key={item.id}
-                      style={[
-                        index > 0 ? [styles.separator, { borderTopColor: colors.border }] : null,
-                      ]}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${tool.title}. ${tool.hint}`}
+                      onPress={tool.onPress}
+                      style={({ pressed }) => [styles.toolRow, pressed ? styles.pressed : null]}
                     >
-                      <ChaseRow
-                        item={item}
-                        onOpen={() => router.push(`/document/${item.id}`)}
-                        onRemind={() =>
-                          setReminderTarget({
-                            id: item.id,
-                            clientName: item.clientName,
-                            number: item.number,
-                            amount: item.balance,
-                            currency: item.currency,
-                            dueDate: item.dueDate,
-                            daysUntilDue: item.daysUntilDue,
-                          })
-                        }
-                      />
-                    </View>
-                  ))}
-                </Card>
-              </View>
-            ) : null}
+                      <IconTile name={tool.icon} size={34} />
+                      <View style={styles.toolText}>
+                        <Text style={[styles.toolTitle, { color: colors.text }]} numberOfLines={1}>
+                          {tool.title}
+                        </Text>
+                        <Text
+                          style={[styles.toolHint, { color: colors.textMuted }]}
+                          numberOfLines={1}
+                        >
+                          {tool.hint}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </Card>
+            </View>
 
             {data.dueSoon.length > 0 ? (
               <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>Due soon</Text>
-                  <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                    {data.counts.overdue} overdue
-                  </Text>
-                </View>
+                <SectionHeader
+                  title="Due soon"
+                  actionLabel="All invoices"
+                  onAction={() => router.push('/invoices')}
+                />
                 <Card style={styles.listCard}>
                   {data.dueSoon.map((document, index) => (
                     <View
@@ -656,17 +668,11 @@ export default function DashboardScreen() {
             ) : null}
 
             <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="See all invoices"
-                  onPress={() => router.push('/invoices')}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.seeAll, { color: colors.textMuted }]}>See all</Text>
-                </Pressable>
-              </View>
+              <SectionHeader
+                title="Recent"
+                actionLabel="All invoices"
+                onAction={() => router.push('/invoices')}
+              />
               {data.recent.length === 0 ? (
                 <Card style={styles.listCard}>
                   <Text style={[styles.emptyLine, { color: colors.textMuted }]}>
@@ -734,8 +740,29 @@ const styles = StyleSheet.create({
     ...typeScale.small,
     marginTop: 2,
   },
-  shortcuts: {
+  actionsRow: {
+    flexDirection: 'row',
     gap: spacing.sm,
+  },
+  actionButton: {
+    flex: 1,
+  },
+  toolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  toolText: {
+    flex: 1,
+    gap: 2,
+  },
+  toolTitle: {
+    ...typeScale.bodyStrong,
+  },
+  toolHint: {
+    ...typeScale.small,
   },
   counts: {
     flexDirection: 'row',
@@ -754,9 +781,6 @@ const styles = StyleSheet.create({
   },
   countValue: {
     ...typeScale.section,
-  },
-  seeAll: {
-    ...typeScale.small,
   },
   next: {
     borderWidth: 1,
@@ -819,27 +843,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     letterSpacing: -0.3,
-  },
-  tiles: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  tile: {
-    // 48% leaves room for the gap even after Android rounds each width up.
-    width: '48%',
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
-    minHeight: 116,
-  },
-  tileTitle: {
-    ...typeScale.bodyStrong,
-    marginTop: 2,
-  },
-  tileHint: {
-    ...typeScale.small,
   },
   loading: {
     gap: spacing.lg,
@@ -928,11 +931,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: spacing.sm,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   sectionTitle: {
     ...typeScale.section,

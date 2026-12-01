@@ -18,6 +18,7 @@ import { PageHeader } from '../../src/components/PageHeader';
 import { ProjectPicker } from '../../src/components/ProjectPicker';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
+import { SectionHeader } from '../../src/components/SectionHeader';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState, ErrorState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
@@ -184,22 +185,16 @@ export default function WorkScreen() {
           {notice ? <Text style={[styles.meta, { color: colors.textMuted }]}>{notice}</Text> : null}
         </Card>
 
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Projects</Text>
-          {canWriteProjects ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="New project"
-              onPress={() => router.push('/project/new')}
-              hitSlop={8}
-            >
-              <Text style={[styles.link, { color: colors.accent }]}>New project</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <SectionHeader
+          title="Projects"
+          {...(canWriteProjects
+            ? { actionLabel: 'New project', onAction: () => router.push('/project/new') }
+            : {})}
+        />
 
         {!canSeeProjects ? (
           <EmptyState
+            icon="shield-outline"
             title="No access"
             message="Ask an owner for a role that can see projects and tracked time."
           />
@@ -212,6 +207,7 @@ export default function WorkScreen() {
           />
         ) : rows.length === 0 ? (
           <EmptyState
+            icon="briefcase-outline"
             title="No active projects"
             message="Create a project to track hours and bill them."
             {...(canWriteProjects
@@ -334,19 +330,6 @@ const styles = StyleSheet.create({
   },
   projectName: {
     ...typeScale.bodyStrong,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionLabel: {
-    ...typeScale.small,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  link: {
-    ...typeScale.small,
   },
   listCard: {
     padding: 0,

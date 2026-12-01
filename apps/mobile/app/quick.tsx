@@ -11,11 +11,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useCreateDocument } from '../src/api/hooks';
+import { useClients, useCreateDocument } from '../src/api/hooks';
 import { usePriceMemory } from '../src/api/priceMemory';
 import { Button } from '../src/components/Button';
+import { Card } from '../src/components/Card';
+import { Monogram } from '../src/components/Monogram';
 import { Screen } from '../src/components/Screen';
-import { Skeleton } from '../src/components/Skeleton';
+import { Skeleton, SkeletonRows } from '../src/components/Skeleton';
+import { EmptyState } from '../src/components/States';
 import { TextField } from '../src/components/TextField';
 import { errorMessage } from '../src/lib/errors';
 import { amountToInput, parseAmountToMinor } from '../src/lib/money';
@@ -42,10 +45,15 @@ export default function QuickInvoiceScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ clientId?: string; clientName?: string }>();
-  const clientId = typeof params.clientId === 'string' ? params.clientId : undefined;
-  const fallbackName = typeof params.clientName === 'string' ? params.clientName : undefined;
+  const routeClientId = typeof params.clientId === 'string' ? params.clientId : undefined;
+  const routeClientName = typeof params.clientName === 'string' ? params.clientName : undefined;
+  // Without a client from the route, the screen starts as a short picker so the
+  // feature is reachable from Home instead of only from one client's page.
+  const [pickedId, setPickedId] = useState<string | undefined>(routeClientId);
+  const [pickedName, setPickedName] = useState<string | undefined>(routeClientName);
 
-  const memory = usePriceMemory(clientId);
+  const clients = useClients({ archived: 'false', limit: 50 });
+  const memory = usePriceMemory(pickedId);
   const create = useCreateDocument();
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +72,7 @@ export default function QuickInvoiceScreen() {
   }, [memory.data]);
 
   const currency = memory.data?.currency ?? 'USD';
-  const clientName = memory.data?.clientName ?? fallbackName ?? 'this client';
+  const clientName = pickedName ?? memory.data?.clientName ?? routeClientName ?? 'this client';
 
   const setPrice = (index: number, value: string) => {
     setRows((current) =>
@@ -80,8 +88,8 @@ export default function QuickInvoiceScreen() {
 
   const createDraft = async () => {
     setError(null);
-    if (!clientId) {
-      setError('Open this from a client so the draft knows who it is for.');
+    if (!pickedId) {
+      setError('Choose a client first.');
       return;
     }
     if (rows.length === 0) {
@@ -117,7 +125,7 @@ export default function QuickInvoiceScreen() {
         currency,
         taxRateBp: 0,
         taxMode: 'added',
-        clientId,
+        clientId: pickedId,
         source: 'manual',
       });
       router.replace(`/document/new?id=${created.document.id}`);
@@ -147,12 +155,62 @@ export default function QuickInvoiceScreen() {
               <Ionicons name="close" size={24} color={colors.text} />
             </Pressable>
             <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-              Repeat for {clientName}
+              {pickedId ? `Repeat for ${clientName}` : 'Repeat an invoice'}
             </Text>
             <View style={styles.topSpacer} />
           </View>
 
-          {memory.isLoading ? (
+          {!pickedId ? (
+            <>
+              <Text style={[styles.intro, { color: colors.textMuted }]}>
+                Pick a client. Invoxa fills the draft from the lines and prices on their recent
+                invoices, so you only check and go.
+              </Text>
+
+              {clients.isLoading ? (
+                <SkeletonRows rows={4} />
+              ) : clients.isError ? (
+                <Text style={[styles.note, { color: colors.danger }]}>
+                  {errorMessage(clients.error)}
+                </Text>
+              ) : (clients.data?.clients ?? []).length === 0 ? (
+                <EmptyState
+                  icon="repeat-outline"
+                  title="No clients yet"
+                  message="Create a client and send a first invoice. After that, repeating one takes seconds."
+                />
+              ) : (
+                <Card style={styles.listCard}>
+                  {(clients.data?.clients ?? []).map((client, index) => (
+                    <View
+                      key={client.id}
+                      style={[
+                        index > 0 ? [styles.separator, { borderTopColor: colors.border }] : null,
+                      ]}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Repeat an invoice for ${client.name}`}
+                        onPress={() => {
+                          setPickedId(client.id);
+                          setPickedName(client.name);
+                          setRows([]);
+                          setError(null);
+                        }}
+                        style={({ pressed }) => [styles.clientRow, pressed ? styles.pressed : null]}
+                      >
+                        <Monogram name={client.name} size={34} tone="soft" />
+                        <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
+                          {client.name}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </Card>
+              )}
+            </>
+          ) : memory.isLoading ? (
             <View style={styles.loading}>
               <Skeleton height={72} />
               <Skeleton height={72} />
@@ -169,6 +227,24 @@ export default function QuickInvoiceScreen() {
                 {memory.data?.invoiceCount === 1 ? '' : 's'}. Change a price if it has moved; a
                 price far below your usual is flagged before you continue.
               </Text>
+
+              {!routeClientId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose a different client"
+                  onPress={() => {
+                    setPickedId(undefined);
+                    setPickedName(undefined);
+                    setRows([]);
+                    setError(null);
+                  }}
+                  hitSlop={8}
+                  style={styles.changeRow}
+                >
+                  <Ionicons name="swap-horizontal" size={14} color={colors.textMuted} />
+                  <Text style={[styles.footnote, { color: colors.textMuted }]}>Change client</Text>
+                </Pressable>
+              ) : null}
 
               {rows.length === 0 ? (
                 <View style={[styles.empty, { borderColor: colors.border }]}>
@@ -271,5 +347,32 @@ const styles = StyleSheet.create({
   footnote: {
     ...typeScale.small,
     textAlign: 'center',
+  },
+  listCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  clientRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  clientName: {
+    ...typeScale.bodyStrong,
+    flex: 1,
+  },
+  separator: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  changeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

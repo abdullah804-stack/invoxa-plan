@@ -337,6 +337,7 @@ export default function InvoicesScreen() {
           windowSize={9}
           ListEmptyComponent={
             <EmptyState
+              icon={filtered ? 'search-outline' : 'document-text-outline'}
               title={
                 filtered
                   ? 'No matches'

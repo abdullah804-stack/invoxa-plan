@@ -132,6 +132,7 @@ export default function ExpensesScreen() {
           />
         ) : !data || data.expenses.length === 0 ? (
           <EmptyState
+            icon="wallet-outline"
             title={category ? 'Nothing in that category' : 'No expenses yet'}
             message="Record software, travel, meals and other costs to see what the business spends."
             {...(canWrite

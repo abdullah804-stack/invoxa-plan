@@ -157,6 +157,7 @@ export default function ClientsScreen() {
           }
           ListEmptyComponent={
             <EmptyState
+              icon={query ? 'search-outline' : 'people-outline'}
               title={query ? 'No matches' : 'No clients yet'}
               message={
                 query

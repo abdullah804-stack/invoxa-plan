@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRef } from 'react';
 import {
   ActivityIndicator,
@@ -5,18 +6,22 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { radius, spacing, typeScale } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
   variant?: Variant;
+  /** A leading glyph for the destination or the action, never decoration. */
+  icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -27,6 +32,7 @@ export function Button({
   title,
   onPress,
   variant = 'primary',
+  icon,
   loading = false,
   disabled = false,
   style,
@@ -77,7 +83,13 @@ export function Button({
           styles.base,
           {
             backgroundColor: background,
-            borderColor: variant === 'ghost' ? colors.border : background,
+            // A secondary button needs its edge to read as a button on white.
+            borderColor:
+              variant === 'ghost' || variant === 'secondary'
+                ? colors.border
+                : variant === 'danger'
+                  ? colors.dangerSoft
+                  : background,
             opacity: inactive ? 0.5 : 1,
           },
         ]}
@@ -85,11 +97,14 @@ export function Button({
         {loading ? (
           <ActivityIndicator color={textColor} />
         ) : (
-          // Two lines so a large accessibility font size wraps instead of cutting
-          // the action's name off.
-          <Text style={[styles.label, { color: textColor }]} numberOfLines={2}>
-            {title}
-          </Text>
+          <View style={styles.inner}>
+            {icon ? <Ionicons name={icon} size={17} color={textColor} /> : null}
+            {/* Two lines so a large accessibility font size wraps instead of
+                cutting the action's name off. */}
+            <Text style={[styles.label, { color: textColor }]} numberOfLines={2}>
+              {title}
+            </Text>
+          </View>
         )}
       </Pressable>
     </Animated.View>
@@ -110,5 +125,12 @@ const styles = StyleSheet.create({
     ...typeScale.bodyStrong,
     textAlign: 'center',
     letterSpacing: 0.2,
+    flexShrink: 1,
+  },
+  inner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
   },
 });
