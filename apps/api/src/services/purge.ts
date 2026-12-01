@@ -1,7 +1,6 @@
 import { Types } from 'mongoose';
 import { Activity } from '../models/activity.js';
 import { AiUsage } from '../models/aiUsage.js';
-import { AiDailyUsage } from '../models/aiDailyUsage.js';
 import { BrandAsset } from '../models/brandAsset.js';
 import { Business } from '../models/business.js';
 import { Client } from '../models/client.js';
