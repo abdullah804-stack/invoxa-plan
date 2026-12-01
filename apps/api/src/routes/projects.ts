@@ -587,13 +587,13 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       createdBy: new Types.ObjectId(context.userId),
       sourceTimerId: timerId,
     };
-    let entry;
+    let entry: TimeEntryDocument | null;
     try {
-      entry = await TimeEntry.findOneAndUpdate(
+      entry = (await TimeEntry.findOneAndUpdate(
         { sourceTimerId: timerId },
         { $setOnInsert: values },
         { upsert: true, new: true, setDefaultsOnInsert: true },
-      );
+      )) as TimeEntryDocument | null;
     } catch (error) {
       // A competing upsert can win the sparse unique index between lookup and
       // insert. Read its committed row rather than retrying an unsafe insert.
@@ -604,7 +604,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       ) {
         throw error;
       }
-      entry = await TimeEntry.findOne({ sourceTimerId: timerId });
+      entry = (await TimeEntry.findOne({ sourceTimerId: timerId })) as TimeEntryDocument | null;
     }
     if (!entry) throw errors.server('The timer entry could not be saved. Try stopping again.');
 
@@ -614,8 +614,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       user: new Types.ObjectId(context.userId),
     });
 
-    return { entry: serializeTimeEntry(entry as TimeEntryDocument), minutes: entry.minutes };
-
+    return { entry: serializeTimeEntry(entry), minutes: entry.minutes };
   });
 
   app.delete('/timer', { preHandler: authenticateRequest }, async (request, reply) => {
