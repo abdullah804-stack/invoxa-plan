@@ -198,7 +198,7 @@ describe('AI drafting', () => {
   it('allows only one simultaneous AI request when one daily use remains', async () => {
     const capped = await makeApp({ geminiApiKey: 'test-gemini-key', aiDailyLimit: 1 });
     try {
-      const account = await registerAccount(capped.request(), { businessName: 'Concurrent Ltd' });
+      const account = await registerAccount(capped.request, { businessName: 'Concurrent Ltd' });
       stubGemini(GOOD_REPLY);
       const send = () =>
         capped
