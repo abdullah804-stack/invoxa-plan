@@ -199,9 +199,10 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
         requested && isAllowedRedirect(config, requested) ? requested : DEFAULT_GOOGLE_REDIRECT;
 
       const nonce = randomBytes(32).toString('base64url');
+      const secureCookie = new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
       reply.header(
         'set-cookie',
-        `invoxa_google_state=${nonce}; Path=/api/v1/auth/google; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+        `invoxa_google_state=${nonce}; Path=/api/v1/auth/google; Max-Age=600; HttpOnly; SameSite=Lax${secureCookie ? '; Secure' : ''}`,
       );
       return reply.redirect(
         buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce)),
@@ -256,7 +257,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       }
       reply.header(
         'set-cookie',
-        'invoxa_google_state=; Path=/api/v1/auth/google; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
+        `invoxa_google_state=; Path=/api/v1/auth/google; Max-Age=0; HttpOnly; SameSite=Lax${new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:' ? '; Secure' : ''}`,
       );
       const back = new URL(redirect);
 
