@@ -20,7 +20,12 @@ import { errors } from '../errors.js';
 import { Business } from '../models/business.js';
 import { Client } from '../models/client.js';
 import { Document, type DocumentRecord } from '../models/document.js';
-import { Project, TimeEntry, type ProjectRecord, type TimeEntryRecord } from '../models/project.js';
+import {
+  Project,
+  TimeEntry,
+  type ProjectRecord,
+  type TimeEntryRecord,
+} from '../models/project.js';
 import { Timer } from '../models/timer.js';
 import {
   applyTotals,
@@ -606,7 +611,9 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       }
       entry = (await TimeEntry.findOne({ sourceTimerId: timerId })) as TimeEntryDocument | null;
     }
-    if (!entry) throw errors.server('The timer entry could not be saved. Try stopping again.');
+    if (!entry) {
+      throw errors.server('The timer entry could not be saved. Try stopping again.');
+    }
 
     await Timer.deleteOne({
       _id: timer._id,
