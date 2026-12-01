@@ -211,7 +211,14 @@ export async function runRecurring(options: {
         documents.push(String(doc._id));
         created += 1;
       } catch (error) {
-        if (ownsClaim) await RecurringRun.deleteOne({ schedule: schedule._id, scheduledFor, claimedAt, documentId: { $exists: false } });
+        if (ownsClaim) {
+          await RecurringRun.deleteOne({
+            schedule: schedule._id,
+            scheduledFor,
+            claimedAt,
+            documentId: { $exists: false },
+          });
+        }
         schedule.lastError =
           error instanceof Error ? error.message.slice(0, 300) : 'Could not create the draft';
         scheduleChanged = true;
