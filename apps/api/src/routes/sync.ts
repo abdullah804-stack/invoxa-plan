@@ -142,73 +142,86 @@ async function validateSyncedDraft(
   };
 }
 
-/** Atomically claims expenses and releases links removed by offline draft edits. */
-async function markExpensesBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
-  const claimed = ids.length
-    ? await Expense.updateMany(
+/** Atomically claims both billing resource types for an offline-synced draft. */
+async function markBillingLinks(
+  doc: DocumentDocument,
+  expenseIds: Types.ObjectId[],
+  timeEntryIds: Types.ObjectId[],
+): Promise<void> {
+  try {
+    if (expenseIds.length) {
+      const result = await Expense.updateMany(
         {
           business: doc.business,
-          _id: { $in: ids },
+          _id: { $in: expenseIds },
           $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
         },
         { $set: { billedDocumentId: doc._id } },
-      )
-    : { matchedCount: 0 };
-  if (claimed.matchedCount !== ids.length) {
-    if (ids.length) {
-      await Expense.updateMany(
-        { business: doc.business, _id: { $in: ids }, billedDocumentId: doc._id },
-        { $unset: { billedDocumentId: 1 } },
       );
+      if (result.matchedCount !== expenseIds.length) {
+        throw new Error('An expense was attached to another invoice.');
+      }
     }
-    const idSet = new Set(ids.map(String));
-    doc.items = (doc.items ?? []).map((item) => ({
-      ...(item.toObject?.() ?? item),
-      expenseIds: (item.expenseIds ?? []).filter((id) => !idSet.has(id)),
-    })) as typeof doc.items;
-    applyTotals(doc);
-    await doc.save();
-    throw new Error('An expense was attached to another invoice. Refresh and sync again.');
-  }
-  await Expense.updateMany(
-    { business: doc.business, billedDocumentId: doc._id, ...(ids.length ? { _id: { $nin: ids } } : {}) },
-    { $unset: { billedDocumentId: 1 } },
-  );
-}
 
-/** Atomically claims tracked time and releases links removed by offline draft edits. */
-async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
-  const claimed = ids.length
-    ? await TimeEntry.updateMany(
+    if (timeEntryIds.length) {
+      const result = await TimeEntry.updateMany(
         {
           business: doc.business,
-          _id: { $in: ids },
+          _id: { $in: timeEntryIds },
           billable: true,
           $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
         },
         { $set: { billedDocumentId: doc._id } },
-      )
-    : { matchedCount: 0 };
-  if (claimed.matchedCount !== ids.length) {
-    if (ids.length) {
-      await TimeEntry.updateMany(
-        { business: doc.business, _id: { $in: ids }, billedDocumentId: doc._id },
+      );
+      if (result.matchedCount !== timeEntryIds.length) {
+        throw new Error('A time entry was billed by another invoice.');
+      }
+    }
+  } catch (error) {
+    // Roll back only the IDs involved in this sync. Existing links elsewhere on
+    // this draft must remain intact.
+    if (expenseIds.length) {
+      await Expense.updateMany(
+        { business: doc.business, _id: { $in: expenseIds }, billedDocumentId: doc._id },
         { $unset: { billedDocumentId: 1 } },
       );
     }
-    const idSet = new Set(ids.map(String));
+    if (timeEntryIds.length) {
+      await TimeEntry.updateMany(
+        { business: doc.business, _id: { $in: timeEntryIds }, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+    }
+    const expenseSet = new Set(expenseIds.map(String));
+    const timeSet = new Set(timeEntryIds.map(String));
     doc.items = (doc.items ?? []).map((item) => ({
       ...(item.toObject?.() ?? item),
-      timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !idSet.has(id)),
+      expenseIds: (item.expenseIds ?? []).filter((id) => !expenseSet.has(id)),
+      timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !timeSet.has(id)),
     })) as typeof doc.items;
     applyTotals(doc);
     await doc.save();
-    throw new Error('A time entry was billed by another invoice. Refresh and sync again.');
+    throw new Error(error instanceof Error ? error.message : 'A billing item could not be attached.');
   }
-  await TimeEntry.updateMany(
-    { business: doc.business, billedDocumentId: doc._id, ...(ids.length ? { _id: { $nin: ids } } : {}) },
-    { $unset: { billedDocumentId: 1 } },
-  );
+
+  await Promise.all([
+    Expense.updateMany(
+      {
+        business: doc.business,
+        billedDocumentId: doc._id,
+        ...(expenseIds.length ? { _id: { $nin: expenseIds } } : {}),
+      },
+      { $unset: { billedDocumentId: 1 } },
+    ),
+    TimeEntry.updateMany(
+      {
+        business: doc.business,
+        billedDocumentId: doc._id,
+        ...(timeEntryIds.length ? { _id: { $nin: timeEntryIds } } : {}),
+      },
+      { $unset: { billedDocumentId: 1 } },
+    ),
+  ]);
 }
 
 function draftFields(input: DocumentInput) {
@@ -356,8 +369,7 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
           applyTotals(existing);
           await existing.save();
-          await markExpensesBilled(existing, billingIds.expenseIds);
-          await markTimeBilled(existing, billingIds.timeEntryIds);
+          await markBillingLinks(existing, billingIds.expenseIds, billingIds.timeEntryIds);
           results.push({
             status: 'updated',
             clientUuid: input.clientUuid,
@@ -385,8 +397,7 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
         applyTotals(created);
         await created.save();
-        await markExpensesBilled(created, billingIds.expenseIds);
-        await markTimeBilled(created, billingIds.timeEntryIds);
+        await markBillingLinks(created, billingIds.expenseIds, billingIds.timeEntryIds);
         results.push({
           status: 'created',
           clientUuid: input.clientUuid,
