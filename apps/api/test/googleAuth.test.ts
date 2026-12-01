@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -18,6 +19,7 @@ import {
 import { Business } from '../src/models/business.js';
 import { Membership } from '../src/models/membership.js';
 import { User } from '../src/models/user.js';
+import { GoogleAuthCode } from '../src/models/googleAuthCode.js';
 
 const GOOGLE_SETTINGS = {
   googleClientId: 'test-client.apps.googleusercontent.com',
@@ -90,6 +92,49 @@ describe('google sign-in', () => {
     expect(isAllowedRedirect(testApp.config, 'not a url')).toBe(false);
   });
 
+  it('sets an HttpOnly browser-bound state cookie when starting Google sign-in', async () => {
+    const response = await testApp.request().get('/api/v1/auth/google/start');
+    expect(response.status).toBe(302);
+    expect(String(response.headers['set-cookie'])).toContain('invoxa_google_state=');
+    expect(String(response.headers['set-cookie'])).toContain('HttpOnly');
+    expect(String(response.headers['set-cookie'])).toContain('SameSite=Lax');
+  });
+
+  it('rejects a valid signed state when the initiating browser cookie is missing', async () => {
+    const state = signGoogleState('invoxa://auth', TEST_JWT_SECRET, 'expected-browser-nonce');
+    const response = await testApp
+      .request()
+      .get('/api/v1/auth/google/callback')
+      .query({ code: 'one-time-google-code', state });
+    expect(response.status).toBe(401);
+  });
+
+  it('redeems a short-lived Google exchange code once and never returns it twice', async () => {
+    const account = await registerAccount(testApp.request, { businessName: 'OAuth Exchange' });
+    const rawCode = 'exchange-' + randomSuffix() + '-' + randomSuffix();
+    await GoogleAuthCode.create({
+      codeHash: createHash('sha256').update(rawCode).digest('hex'),
+      userId: account.userId,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const first = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    expect(first.status).toBe(200);
+    expect(typeof first.body.token).toBe('string');
+    const replay = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    expect(replay.status).toBe(401);
+  });
+
+  it('rejects an expired Google exchange code', async () => {
+    const account = await registerAccount(testApp.request, { businessName: 'Expired Exchange' });
+    const rawCode = 'expired-' + randomSuffix() + '-' + randomSuffix();
+    await GoogleAuthCode.create({
+      codeHash: createHash('sha256').update(rawCode).digest('hex'),
+      userId: account.userId,
+      expiresAt: new Date(Date.now() - 1000),
+    });
+    const response = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    expect(response.status).toBe(401);
+  });
   it('refuses a callback whose state was not signed by us', async () => {
     const response = await testApp
       .request()
