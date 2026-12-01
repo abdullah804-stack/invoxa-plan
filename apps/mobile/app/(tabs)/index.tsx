@@ -1,4 +1,4 @@
-import { can, formatMoney } from '@invoxa/shared';
+import { can, daysBetween, formatDate, formatMoney } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -16,9 +16,9 @@ import { useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { errorMessage } from '../../src/lib/errors';
 import { longDate, roleLabel } from '../../src/lib/labels';
-import { radius, spacing, typeScale } from '../../src/theme/tokens';
+import { fonts, radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import type { CurrencySummary, Summary } from '../../src/api/types';
+import type { CurrencySummary, ReminderList, Summary } from '../../src/api/types';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -65,6 +65,63 @@ function QuickTile({
       </Text>
     </Pressable>
   );
+}
+
+type NextPayment = {
+  id: string;
+  clientName: string | null;
+  number: string | null;
+  amount: number;
+  currency: string;
+  dueDate: string;
+  daysLeft: number;
+};
+
+function daysLabel(daysLeft: number): string {
+  if (daysLeft < -1) return `${Math.abs(daysLeft)} days overdue`;
+  if (daysLeft === -1) return '1 day overdue';
+  if (daysLeft === 0) return 'Due today';
+  if (daysLeft === 1) return 'Due tomorrow';
+  return `Due in ${daysLeft} days`;
+}
+
+/**
+ * The one invoice to point at next: the earliest unpaid one, overdue included.
+ * Reminders cover the near horizon and part-paid invoices; the summary covers
+ * anything further out, so between them the soonest date always wins.
+ */
+function nextPaymentFor(summary?: Summary, reminders?: ReminderList): NextPayment | null {
+  const today = summary?.today ?? reminders?.today;
+  if (!today) return null;
+
+  const candidates: NextPayment[] = [
+    ...(reminders?.overdue ?? []),
+    ...(reminders?.dueSoon ?? []),
+  ].map((item) => ({
+    id: item.id,
+    clientName: item.clientName,
+    number: item.number,
+    amount: item.balance,
+    currency: item.currency,
+    dueDate: item.dueDate,
+    daysLeft: item.daysUntilDue,
+  }));
+
+  for (const document of summary?.dueSoon ?? []) {
+    if (!document.dueDate) continue;
+    candidates.push({
+      id: document.id,
+      clientName: document.clientName,
+      number: document.number,
+      amount: document.totals.balance,
+      currency: document.currency,
+      dueDate: document.dueDate,
+      daysLeft: daysBetween(today, document.dueDate),
+    });
+  }
+
+  candidates.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  return candidates[0] ?? null;
 }
 
 /** Drafts, sent, paid and overdue at a glance: the dashboard's own numbers. */
@@ -126,7 +183,12 @@ function CurrencyCard({ summary }: { summary: CurrencySummary }) {
         {stats.map((stat) => (
           <View key={stat.label} style={styles.stat}>
             <Text style={[typeScale.eyebrow, { color: colors.inverseMuted }]}>{stat.label}</Text>
-            <Text style={[styles.statValue, { color: colors.onInverse }]} numberOfLines={1}>
+            <Text
+              style={[styles.statValue, { color: colors.onInverse }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
               {formatMoney(stat.value, summary.currency)}
             </Text>
           </View>
@@ -162,6 +224,7 @@ export default function DashboardScreen() {
   const hasDocuments = totalDocuments > 0;
   const canCreate = activeRole ? can(activeRole, 'drafts:create') : false;
   const canUseAi = activeRole ? can(activeRole, 'ai:use') : false;
+  const nextPayment = nextPaymentFor(summary.data, reminders.data);
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -244,7 +307,7 @@ export default function DashboardScreen() {
               <IconTile name="notifications-outline" size={36} />
               <View style={styles.reminderText}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Needs a nudge</Text>
-                <Text style={[styles.note, { color: colors.textMuted }]}>
+                <Text style={[styles.note, { color: colors.textMuted }]} numberOfLines={2}>
                   {reminders.data.counts.overdue} overdue · {reminders.data.counts.dueSoon} due soon
                   {reminders.data.settings.enabled ? ' · reminders on this phone' : ''}
                 </Text>
@@ -320,6 +383,81 @@ export default function DashboardScreen() {
             <Reveal delay={140}>
               <CountsStrip counts={data.counts} />
             </Reveal>
+
+            {nextPayment ? (
+              <Reveal delay={180}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next payment: ${nextPayment.clientName ?? 'no client'}, ${formatMoney(
+                    nextPayment.amount,
+                    nextPayment.currency,
+                  )}, ${daysLabel(nextPayment.daysLeft)}`}
+                  onPress={() => router.push(`/document/${nextPayment.id}`)}
+                >
+                  <View
+                    style={[
+                      styles.next,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <View style={styles.nextHeader}>
+                      <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
+                        Next payment
+                      </Text>
+                      <View
+                        style={[
+                          styles.nextBadge,
+                          {
+                            backgroundColor:
+                              nextPayment.daysLeft < 0 ? colors.dangerSoft : colors.surfaceMuted,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.nextBadgeLabel,
+                            { color: nextPayment.daysLeft < 0 ? colors.danger : colors.textMuted },
+                          ]}
+                        >
+                          {daysLabel(nextPayment.daysLeft)}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.nextBody}>
+                      <Monogram
+                        name={nextPayment.clientName ?? 'No client'}
+                        size={36}
+                        tone="soft"
+                      />
+                      <View style={styles.nextText}>
+                        <Text
+                          style={[styles.sectionTitle, { color: colors.text }]}
+                          numberOfLines={1}
+                        >
+                          {nextPayment.clientName ?? 'No client'}
+                        </Text>
+                        <Text style={[styles.note, { color: colors.textMuted }]} numberOfLines={1}>
+                          {[nextPayment.number, `Due ${formatDate(nextPayment.dueDate)}`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={[styles.nextFooter, { borderTopColor: colors.border }]}>
+                      <Text
+                        style={[styles.nextAmountValue, { color: colors.text }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
+                      >
+                        {formatMoney(nextPayment.amount, nextPayment.currency)}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                    </View>
+                  </View>
+                </Pressable>
+              </Reveal>
+            ) : null}
 
             {data.dueSoon.length > 0 ? (
               <View style={styles.section}>
@@ -436,13 +574,60 @@ const styles = StyleSheet.create({
   seeAll: {
     ...typeScale.small,
   },
+  next: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  nextHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  nextBadge: {
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  nextBadgeLabel: {
+    ...typeScale.tiny,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  nextBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  nextText: {
+    flex: 1,
+    gap: 2,
+  },
+  nextFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  nextAmountValue: {
+    flex: 1,
+    fontFamily: fonts.heading,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.3,
+  },
   tiles: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
   tile: {
-    width: '48.4%',
+    // 48% leaves room for the gap even after Android rounds each width up.
+    width: '48%',
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.md,
