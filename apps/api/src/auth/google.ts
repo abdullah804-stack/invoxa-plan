@@ -1,0 +1,225 @@
+/**
+ * "Continue with Google" is one button for both cases. Google proves the email
+ * address, and this module decides what that means: an email that already has an
+ * account signs in, an email with no account gets one, with its first business.
+ *
+ * The flow is the authorisation-code flow, so the client secret never leaves the
+ * server and the ID token arrives straight from Google over TLS. The claims are
+ * still checked here: issuer, audience, expiry and a verified email.
+ */
+
+import { randomBytes } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import { API_BASE_PATH } from '@invoxa/shared';
+import type { ApiConfig } from '../config.js';
+import { errors } from '../errors.js';
+import { Membership } from '../models/membership.js';
+import { Business } from '../models/business.js';
+import { User } from '../models/user.js';
+import { defaultBusinessFields } from '../services/business.js';
+import { hashPassword } from './password.js';
+
+const AUTHORIZE_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
+const STATE_TTL_SECONDS = 600;
+
+/** Where a callback goes when the app did not say (a hand-opened link). */
+export const DEFAULT_GOOGLE_REDIRECT = 'invoxa://auth';
+
+export interface GoogleProfile {
+  subject: string;
+  email: string;
+  name: string;
+}
+
+export interface GoogleSignIn {
+  userId: string;
+  created: boolean;
+}
+
+/** A deployment without all three settings simply does not offer the button. */
+export function googleConfigured(config: ApiConfig): boolean {
+  return Boolean(config.googleClientId && config.googleClientSecret && config.publicApiUrl);
+}
+
+export function googleRedirectUri(config: ApiConfig): string {
+  const base = (config.publicApiUrl ?? '').replace(/\/+$/, '');
+  return `${base}${API_BASE_PATH}/auth/google/callback`;
+}
+
+/**
+ * The app's return address travels through Google in the state parameter, signed
+ * so it cannot be swapped for someone else's address on the way.
+ */
+export function signGoogleState(redirect: string, secret: string): string {
+  return jwt.sign({ redirect }, secret, { expiresIn: STATE_TTL_SECONDS });
+}
+
+export function verifyGoogleState(state: string, secret: string): string {
+  try {
+    const decoded = jwt.verify(state, secret);
+    if (typeof decoded === 'string' || typeof decoded['redirect'] !== 'string') {
+      throw new Error('missing redirect');
+    }
+    return decoded['redirect'];
+  } catch {
+    throw errors.unauthenticated('That sign-in link has expired. Try again.');
+  }
+}
+
+/**
+ * Only this app may be the destination: its own scheme, Expo Go in development,
+ * or a web origin already trusted for CORS. No open redirect.
+ */
+export function isAllowedRedirect(config: ApiConfig, value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'invoxa:' || url.protocol === 'exp:') return true;
+    return config.corsOrigins.includes(url.origin);
+  } catch {
+    return false;
+  }
+}
+
+export function buildGoogleAuthorizeUrl(config: ApiConfig, state: string): string {
+  const url = new URL(AUTHORIZE_ENDPOINT);
+  url.searchParams.set('client_id', config.googleClientId ?? '');
+  url.searchParams.set('redirect_uri', googleRedirectUri(config));
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', 'openid email profile');
+  url.searchParams.set('state', state);
+  // Always let the user pick the account, so a shared phone is not stuck on the
+  // last person's Google session.
+  url.searchParams.set('prompt', 'select_account');
+  return url.toString();
+}
+
+interface IdTokenClaims {
+  iss?: string;
+  aud?: string;
+  exp?: number;
+  sub?: string;
+  email?: string;
+  email_verified?: boolean | string;
+  name?: string;
+}
+
+function readClaims(idToken: string): IdTokenClaims {
+  const [, payload] = idToken.split('.');
+  if (!payload) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as IdTokenClaims;
+  } catch {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+}
+
+function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile {
+  const issuer = claims.iss ?? '';
+  if (!ISSUERS.has(issuer)) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+  if (!config.googleClientId || claims.aud !== config.googleClientId) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+  if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+  if (!claims.sub || !claims.email) {
+    throw errors.unauthenticated('Google did not share an email address for that account.');
+  }
+  if (claims.email_verified === false || claims.email_verified === 'false') {
+    throw errors.unauthenticated('Confirm your Google email address first.');
+  }
+
+  const name = (claims.name ?? claims.email).trim().slice(0, 200) || claims.email;
+  return { subject: claims.sub, email: claims.email.trim().toLowerCase(), name };
+}
+
+/**
+ * Trades the one-time code for an ID token. The token is read from Google's own
+ * response over TLS; the signature is not re-verified here, the claims are.
+ */
+export async function exchangeGoogleCode(config: ApiConfig, code: string): Promise<GoogleProfile> {
+  const body = new URLSearchParams({
+    code,
+    client_id: config.googleClientId ?? '',
+    client_secret: config.googleClientSecret ?? '',
+    redirect_uri: googleRedirectUri(config),
+    grant_type: 'authorization_code',
+  });
+
+  let response: Response;
+  try {
+    response = await fetch(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: body.toString(),
+    });
+  } catch {
+    throw errors.server('Could not reach Google. Try again in a moment.');
+  }
+
+  if (!response.ok) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+
+  const payload = (await response.json()) as { id_token?: string };
+  if (!payload.id_token) {
+    throw errors.unauthenticated('Google could not sign you in. Try again.');
+  }
+
+  return claimsProfile(config, readClaims(payload.id_token));
+}
+
+/**
+ * Signs the email in, or creates the account. A password account that later uses
+ * Google is linked to it rather than duplicated, so one person stays one account.
+ */
+export async function findOrCreateGoogleUser(profile: GoogleProfile): Promise<GoogleSignIn> {
+  const existing = await User.findOne({ email: profile.email });
+  if (existing) {
+    if (!existing.googleId) {
+      existing.googleId = profile.subject;
+      await existing.save();
+    }
+    return { userId: String(existing._id), created: false };
+  }
+
+  // A Google account has no password anyone can type: the hash is of random
+  // bytes, so password sign-in cannot succeed even if the email is guessed.
+  const passwordHash = await hashPassword(randomBytes(32).toString('hex'));
+
+  let user;
+  try {
+    user = await User.create({
+      name: profile.name,
+      email: profile.email,
+      passwordHash,
+      googleId: profile.subject,
+    });
+  } catch (error) {
+    // Two taps of the button racing each other: the other one won, sign in to it.
+    const raced = await User.findOne({ email: profile.email });
+    if (raced) return { userId: String(raced._id), created: false };
+    throw error;
+  }
+
+  try {
+    const business = await Business.create(defaultBusinessFields(profile.name));
+    await Membership.create({ userId: user._id, business: business._id, role: 'owner' });
+  } catch (error) {
+    // Never leave a user without a business behind.
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
+
+  return { userId: String(user._id), created: true };
+}
+
+export async function completeGoogleSignIn(config: ApiConfig, code: string): Promise<GoogleSignIn> {
+  return findOrCreateGoogleUser(await exchangeGoogleCode(config, code));
+}

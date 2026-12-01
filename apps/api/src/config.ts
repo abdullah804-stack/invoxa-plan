@@ -2,7 +2,6 @@ import {
   DEFAULT_DEEPSEEK_MODEL,
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GROQ_MODEL,
-  DEFAULT_GROQ_WHISPER_MODEL,
   type AiProvider,
 } from './services/ai.js';
 
@@ -22,6 +21,11 @@ export interface ApiConfig {
   jwtExpiresIn: string;
   corsOrigins: string[];
   jobSecret?: string;
+  /** Google OAuth client. Absent means "Continue with Google" is not offered. */
+  googleClientId?: string;
+  googleClientSecret?: string;
+  /** Public origin of this API, used to build the OAuth callback URL. */
+  publicApiUrl?: string;
   aiDailyLimit: number;
   /** Which provider is tried first for anything it can do. Receipts always use Gemini. */
   aiProvider: AiProvider;
@@ -31,8 +35,6 @@ export interface ApiConfig {
   deepseekModel: string;
   groqApiKey?: string;
   groqModel: string;
-  /** Groq's Whisper model, used for voice when Gemini is unavailable. */
-  groqWhisperModel: string;
   rateLimits: RateLimits;
 }
 
@@ -127,6 +129,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     jwtExpiresIn: JWT_EXPIRY,
     corsOrigins,
     ...(optional(env, 'JOB_SECRET') ? { jobSecret: optional(env, 'JOB_SECRET') } : {}),
+    ...(optional(env, 'GOOGLE_CLIENT_ID')
+      ? { googleClientId: optional(env, 'GOOGLE_CLIENT_ID') }
+      : {}),
+    ...(optional(env, 'GOOGLE_CLIENT_SECRET')
+      ? { googleClientSecret: optional(env, 'GOOGLE_CLIENT_SECRET') }
+      : {}),
+    ...(optional(env, 'PUBLIC_API_URL') ? { publicApiUrl: optional(env, 'PUBLIC_API_URL') } : {}),
     aiDailyLimit: intFromEnv(env, 'AI_DAILY_LIMIT', 30),
     aiProvider,
     ...(geminiApiKey ? { geminiApiKey } : {}),
@@ -135,7 +144,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     deepseekModel: optional(env, 'DEEPSEEK_MODEL') ?? DEFAULT_DEEPSEEK_MODEL,
     ...(groqApiKey ? { groqApiKey } : {}),
     groqModel: optional(env, 'GROQ_MODEL') ?? DEFAULT_GROQ_MODEL,
-    groqWhisperModel: optional(env, 'GROQ_WHISPER_MODEL') ?? DEFAULT_GROQ_WHISPER_MODEL,
     rateLimits: {
       generalMax: intFromEnv(env, 'RATE_LIMIT_MAX', 120),
       authMax: intFromEnv(env, 'RATE_LIMIT_AUTH_MAX', 10),

@@ -23,6 +23,8 @@ interface SessionContextValue {
   activeBusinessId: string | null;
   activeRole: Role | null;
   signIn: (input: { email: string; password: string }) => Promise<void>;
+  /** A session the Google callback handed back through the deep link. */
+  signInWithToken: (token: string) => Promise<void>;
   register: (input: {
     name: string;
     email: string;
@@ -172,6 +174,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const signInWithToken = useCallback(
+    async (token: string) => {
+      setSessionToken(token);
+      try {
+        const me = await fetchMe();
+        await applySession(token, me.user, me.businesses);
+      } catch (error) {
+        // A token that does not work must not look like a signed-in phone.
+        setSessionToken(null);
+        throw error;
+      }
+    },
+    [applySession],
+  );
+
   const register = useCallback(
     async (input: { name: string; email: string; password: string; businessName?: string }) => {
       const result = await registerAccount(input);
@@ -226,6 +243,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activeBusinessId,
       activeRole,
       signIn,
+      signInWithToken,
       register,
       signOut,
       setActiveBusiness,
@@ -238,6 +256,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activeBusinessId,
       activeRole,
       signIn,
+      signInWithToken,
       register,
       signOut,
       setActiveBusiness,

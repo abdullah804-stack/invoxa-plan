@@ -1,20 +1,12 @@
 import { registerSchema } from '@invoxa/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Button } from '../src/components/Button';
-import { Screen } from '../src/components/Screen';
-import { TextField } from '../src/components/TextField';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GoogleButton } from '../src/auth/GoogleButton';
 import { useSession } from '../src/auth/SessionProvider';
+import { AuthShell } from '../src/components/AuthShell';
+import { Button } from '../src/components/Button';
+import { TextField } from '../src/components/TextField';
 import { errorMessage, fieldErrors } from '../src/lib/errors';
 import { zodFieldErrors } from '../src/lib/validation';
 import { spacing, typeScale } from '../src/theme/tokens';
@@ -62,130 +54,101 @@ export default function RegisterScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <AuthShell
+      blurb="One account, one business. Your logo and colour can come later."
+      onBack={() => router.back()}
+    >
+      <GoogleButton title="Sign up with Google" />
+
+      <View style={styles.orRow}>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+        <Text style={[styles.or, { color: colors.textMuted }]}>or use your email</Text>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+      </View>
+
+      <View style={styles.form}>
+        <TextField
+          label="Your name"
+          value={name}
+          onChangeText={setName}
+          placeholder="Amina Yusuf"
+          error={errors['name']}
+          autoComplete="name"
+          textContentType="name"
+        />
+        <TextField
+          label="Business name"
+          value={businessName}
+          onChangeText={setBusinessName}
+          placeholder="Amina Design Studio"
+          error={errors['businessName']}
+          hint="Leave blank to use your own name"
+          autoCapitalize="words"
+        />
+        <TextField
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="you@business.com"
+          error={errors['email']}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+          autoCorrect={false}
+        />
+        <TextField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          placeholder="At least 8 characters"
+          error={errors['password']}
+          hint="8 characters or more"
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
+
+        {submitError ? (
+          <Text style={[styles.error, { color: colors.danger }]}>{submitError}</Text>
+        ) : null}
+
+        <Button title="Create account" onPress={() => void submit()} loading={busy} />
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.replace('/login')}
+        style={styles.switchRow}
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => router.back()}
-            style={styles.back}
-            hitSlop={12}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </Pressable>
-
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Start invoicing</Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-              One account, one business. You can add a logo and colour later.
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <TextField
-              label="Your name"
-              value={name}
-              onChangeText={setName}
-              placeholder="Amina Yusuf"
-              error={errors['name']}
-              autoComplete="name"
-              textContentType="name"
-            />
-            <TextField
-              label="Business name"
-              value={businessName}
-              onChangeText={setBusinessName}
-              placeholder="Amina Design Studio"
-              error={errors['businessName']}
-              hint="Leave blank to use your own name"
-              autoCapitalize="words"
-            />
-            <TextField
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@business.com"
-              error={errors['email']}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
-              autoCorrect={false}
-            />
-            <TextField
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="At least 8 characters"
-              error={errors['password']}
-              hint="8 characters or more"
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="new-password"
-              textContentType="newPassword"
-            />
-
-            {submitError ? (
-              <Text style={[styles.error, { color: colors.danger }]}>{submitError}</Text>
-            ) : null}
-
-            <Button title="Create account" onPress={() => void submit()} loading={busy} />
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace('/login')}
-            style={styles.switchRow}
-          >
-            <Text style={[styles.switchText, { color: colors.textMuted }]}>
-              Already have an account?{' '}
-              <Text style={{ color: colors.accent, fontFamily: typeScale.bodyStrong.fontFamily }}>
-                Sign in
-              </Text>
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+        <Text style={[styles.switchText, { color: colors.textMuted }]}>
+          Already have an account?{' '}
+          <Text style={{ color: colors.text, fontFamily: typeScale.bodyStrong.fontFamily }}>
+            Sign in
+          </Text>
+        </Text>
+      </Pressable>
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  rule: {
     flex: 1,
+    height: StyleSheet.hairlineWidth,
   },
-  content: {
-    flexGrow: 1,
-    padding: spacing.xl,
-    gap: spacing.lg,
-    justifyContent: 'center',
-  },
-  back: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    marginLeft: -spacing.sm,
-  },
-  header: {
-    gap: spacing.xs,
-  },
-  title: {
-    ...typeScale.display,
-  },
-  subtitle: {
-    ...typeScale.body,
+  or: {
+    ...typeScale.small,
   },
   form: {
     gap: spacing.md,
-    marginTop: spacing.sm,
   },
   error: {
     ...typeScale.small,

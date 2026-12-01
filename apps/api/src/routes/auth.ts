@@ -3,6 +3,15 @@ import { deleteAccountSchema, loginSchema, registerSchema, type Role } from '@in
 import type { ApiConfig } from '../config.js';
 import { errors } from '../errors.js';
 import { authenticate } from '../auth/authenticate.js';
+import {
+  buildGoogleAuthorizeUrl,
+  completeGoogleSignIn,
+  DEFAULT_GOOGLE_REDIRECT,
+  googleConfigured,
+  isAllowedRedirect,
+  signGoogleState,
+  verifyGoogleState,
+} from '../auth/google.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/token.js';
 import { Business } from '../models/business.js';
@@ -161,4 +170,60 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
 
     return reply.code(204).send();
   });
+
+  /**
+   * The single "Continue with Google" button. Google proves the email, and the
+   * callback either signs the existing account in or creates one, so there is no
+   * separate sign-up step for a new person.
+   */
+  app.get(
+    '/auth/google/start',
+    { config: { rateLimit: { max: config.rateLimits.authMax, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      if (!googleConfigured(config)) {
+        throw errors.server('Google sign-in is not set up on this server');
+      }
+
+      const query = request.query as Record<string, unknown>;
+      const requested = typeof query['redirect'] === 'string' ? query['redirect'] : null;
+      const redirect =
+        requested && isAllowedRedirect(config, requested) ? requested : DEFAULT_GOOGLE_REDIRECT;
+
+      return reply.redirect(
+        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret)),
+      );
+    },
+  );
+
+  app.get(
+    '/auth/google/callback',
+    { config: { rateLimit: { max: config.rateLimits.authMax, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      if (!googleConfigured(config)) {
+        throw errors.server('Google sign-in is not set up on this server');
+      }
+
+      const query = request.query as Record<string, unknown>;
+      const code = typeof query['code'] === 'string' ? query['code'] : '';
+      const state = typeof query['state'] === 'string' ? query['state'] : '';
+      if (!code || !state) {
+        throw errors.validation([], 'Google did not finish signing you in');
+      }
+
+      const redirect = verifyGoogleState(state, config.jwtSecret);
+      const back = new URL(redirect);
+
+      try {
+        const { userId, created } = await completeGoogleSignIn(config, code);
+        back.searchParams.set('token', signToken(userId, config.jwtSecret, config.jwtExpiresIn));
+        back.searchParams.set('created', created ? '1' : '0');
+      } catch (error) {
+        // Back to the app with a flag instead of raw JSON in a browser window.
+        request.log.warn({ err: error }, 'Google sign-in failed');
+        back.searchParams.set('error', 'google');
+      }
+
+      return reply.redirect(back.toString());
+    },
+  );
 };

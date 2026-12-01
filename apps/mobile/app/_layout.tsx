@@ -46,7 +46,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const AUTH_ROUTES = new Set(['welcome', 'login', 'register']);
+const AUTH_ROUTES = new Set(['welcome', 'login', 'register', 'auth']);
 
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { status } = useSession();
@@ -121,6 +121,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="backup" />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="account/delete" />
+          <Stack.Screen name="auth" options={{ animation: 'fade' }} />
         </Stack>
         <PrivacyShield />
       </AppLockGate>

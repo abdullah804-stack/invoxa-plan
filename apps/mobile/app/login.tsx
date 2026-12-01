@@ -1,20 +1,12 @@
 import { loginSchema } from '@invoxa/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button } from '../src/components/Button';
-import { Screen } from '../src/components/Screen';
-import { TextField } from '../src/components/TextField';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GoogleButton } from '../src/auth/GoogleButton';
 import { useSession } from '../src/auth/SessionProvider';
+import { AuthShell } from '../src/components/AuthShell';
+import { Button } from '../src/components/Button';
+import { TextField } from '../src/components/TextField';
 import { errorMessage, fieldErrors } from '../src/lib/errors';
 import { zodFieldErrors } from '../src/lib/validation';
 import { spacing, typeScale } from '../src/theme/tokens';
@@ -53,113 +45,81 @@ export default function LoginScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <AuthShell blurb="Sign in to see what you are owed." onBack={() => router.back()}>
+      <GoogleButton />
+
+      <View style={styles.orRow}>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+        <Text style={[styles.or, { color: colors.textMuted }]}>or use your email</Text>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+      </View>
+
+      <View style={styles.form}>
+        <TextField
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="you@business.com"
+          error={errors['email']}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+          autoCorrect={false}
+        />
+        <TextField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Your password"
+          error={errors['password']}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+          onSubmitEditing={() => void submit()}
+          returnKeyType="go"
+        />
+
+        {submitError ? (
+          <Text style={[styles.error, { color: colors.danger }]}>{submitError}</Text>
+        ) : null}
+
+        <Button title="Sign in" onPress={() => void submit()} loading={busy} />
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.replace('/register')}
+        style={styles.switchRow}
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => router.back()}
-            style={styles.back}
-            hitSlop={12}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </Pressable>
-
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Welcome back</Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-              Sign in to see what you are owed.
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <TextField
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@business.com"
-              error={errors['email']}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
-              autoCorrect={false}
-            />
-            <TextField
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Your password"
-              error={errors['password']}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="current-password"
-              textContentType="password"
-              onSubmitEditing={() => void submit()}
-              returnKeyType="go"
-            />
-
-            {submitError ? (
-              <Text style={[styles.error, { color: colors.danger }]}>{submitError}</Text>
-            ) : null}
-
-            <Button title="Sign in" onPress={() => void submit()} loading={busy} />
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace('/register')}
-            style={styles.switchRow}
-          >
-            <Text style={[styles.switchText, { color: colors.textMuted }]}>
-              New to Invoxa?{' '}
-              <Text style={{ color: colors.accent, fontFamily: typeScale.bodyStrong.fontFamily }}>
-                Create an account
-              </Text>
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Screen>
+        <Text style={[styles.switchText, { color: colors.textMuted }]}>
+          New to Invoxa?{' '}
+          <Text style={{ color: colors.text, fontFamily: typeScale.bodyStrong.fontFamily }}>
+            Create an account
+          </Text>
+        </Text>
+      </Pressable>
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  rule: {
     flex: 1,
+    height: StyleSheet.hairlineWidth,
   },
-  content: {
-    flexGrow: 1,
-    padding: spacing.xl,
-    gap: spacing.lg,
-    justifyContent: 'center',
-  },
-  back: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    marginLeft: -spacing.sm,
-  },
-  header: {
-    gap: spacing.xs,
-  },
-  title: {
-    ...typeScale.display,
-  },
-  subtitle: {
-    ...typeScale.body,
+  or: {
+    ...typeScale.small,
   },
   form: {
     gap: spacing.md,
-    marginTop: spacing.sm,
   },
   error: {
     ...typeScale.small,
