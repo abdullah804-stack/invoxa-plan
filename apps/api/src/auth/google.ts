@@ -254,14 +254,16 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
   ) {
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
-  if (!claims.sub || !claims.email) {
+  if (typeof claims.sub !== 'string' || typeof claims.email !== 'string' || !claims.sub || !claims.email) {
     throw errors.unauthenticated('Google did not share an email address for that account.');
   }
   if (claims.email_verified !== true && claims.email_verified !== 'true') {
     throw errors.unauthenticated('Confirm your Google email address first.');
   }
 
-  const name = (claims.name ?? claims.email).trim().slice(0, 200) || claims.email;
+  const name =
+    (typeof claims.name === 'string' ? claims.name : claims.email).trim().slice(0, 200) ||
+    claims.email;
   return { subject: claims.sub, email: claims.email.trim().toLowerCase(), name };
 }
 
