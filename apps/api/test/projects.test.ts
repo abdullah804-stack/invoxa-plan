@@ -364,6 +364,7 @@ describe('projects and tracked time', () => {
       .set(headersFor(owner));
     expect(deleted.status).toBe(409);
   });
+
   it('does not create duplicate time entries when two timer-stop requests race', async () => {
     const { project } = await setupProject(testApp, owner);
     const started = await testApp
