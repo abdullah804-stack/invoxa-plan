@@ -52,8 +52,20 @@ export function googleRedirectUri(config: ApiConfig): string {
  * The app's return address travels through Google in the state parameter, signed
  * so it cannot be swapped for someone else's address on the way.
  */
-export function signGoogleState(redirect: string, secret: string): string {
-  return jwt.sign({ redirect }, secret, { expiresIn: STATE_TTL_SECONDS });
+export function signGoogleState(redirect: string, secret: string, nonce?: string): string {
+  return jwt.sign({ redirect, ...(nonce ? { nonce } : {}) }, secret, { expiresIn: STATE_TTL_SECONDS });
+}
+
+export function verifyGoogleStateNonce(state: string, secret: string): string {
+  try {
+    const decoded = jwt.verify(state, secret);
+    if (typeof decoded === 'string' || typeof decoded['nonce'] !== 'string') {
+      throw new Error('missing nonce');
+    }
+    return decoded['nonce'];
+  } catch {
+    throw errors.unauthenticated('That sign-in link has expired. Try again.');
+  }
 }
 
 export function verifyGoogleState(state: string, secret: string): string {
