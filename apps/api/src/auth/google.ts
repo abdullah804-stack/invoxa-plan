@@ -93,20 +93,28 @@ export function verifyGoogleState(state: string, secret: string): string {
 export function isAllowedRedirect(config: ApiConfig, value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol === 'invoxa:' || url.protocol === 'exp:') return true;
+    if (url.protocol === 'invoxa:') {
+      return url.hostname === 'auth' && !url.username && !url.password;
+    }
+    if (url.protocol === 'exp:') return config.nodeEnv !== 'production';
     return config.corsOrigins.includes(url.origin);
   } catch {
     return false;
   }
 }
 
-export function buildGoogleAuthorizeUrl(config: ApiConfig, state: string): string {
+export function buildGoogleAuthorizeUrl(
+  config: ApiConfig,
+  state: string,
+  nonce?: string,
+): string {
   const url = new URL(AUTHORIZE_ENDPOINT);
   url.searchParams.set('client_id', config.googleClientId ?? '');
   url.searchParams.set('redirect_uri', googleRedirectUri(config));
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('scope', 'openid email profile');
   url.searchParams.set('state', state);
+  if (nonce) url.searchParams.set('nonce', nonce);
   // Always let the user pick the account, so a shared phone is not stuck on the
   // last person's Google session.
   url.searchParams.set('prompt', 'select_account');
@@ -123,6 +131,7 @@ interface IdTokenClaims {
   email?: string;
   email_verified?: boolean | string;
   name?: string;
+  nonce?: string;
 }
 
 interface GoogleSigningKey {
@@ -277,7 +286,11 @@ function claimsProfile(config: ApiConfig, claims: IdTokenClaims): GoogleProfile 
  * response over TLS. Its signature is also verified against Google's published
  * signing keys before any identity claims are trusted.
  */
-export async function exchangeGoogleCode(config: ApiConfig, code: string): Promise<GoogleProfile> {
+export async function exchangeGoogleCode(
+  config: ApiConfig,
+  code: string,
+  expectedNonce?: string,
+): Promise<GoogleProfile> {
   const body = new URLSearchParams({
     code,
     client_id: config.googleClientId ?? '',
@@ -307,7 +320,11 @@ export async function exchangeGoogleCode(config: ApiConfig, code: string): Promi
     throw errors.unauthenticated('Google could not sign you in. Try again.');
   }
 
-  return claimsProfile(config, await readClaims(payload.id_token));
+  const claims = await readClaims(payload.id_token);
+  if (expectedNonce && claims.nonce !== expectedNonce) {
+    throw errors.unauthenticated('Google could not verify that sign-in. Try again.');
+  }
+  return claimsProfile(config, claims);
 }
 
 /**
@@ -367,6 +384,10 @@ export async function findOrCreateGoogleUser(profile: GoogleProfile): Promise<Go
   return { userId: String(user._id), created: true };
 }
 
-export async function completeGoogleSignIn(config: ApiConfig, code: string): Promise<GoogleSignIn> {
-  return findOrCreateGoogleUser(await exchangeGoogleCode(config, code));
+export async function completeGoogleSignIn(
+  config: ApiConfig,
+  code: string,
+  expectedNonce?: string,
+): Promise<GoogleSignIn> {
+  return findOrCreateGoogleUser(await exchangeGoogleCode(config, code, expectedNonce));
 }
