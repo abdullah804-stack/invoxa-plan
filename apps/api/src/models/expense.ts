@@ -8,6 +8,8 @@ import { Schema, model, type InferSchemaType } from 'mongoose';
 const expenseSchema = new Schema(
   {
     business: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
+    /** Stable identity carried across business backup/restore operations. */
+    backupId: { type: String, trim: true },
     date: { type: String, required: true },
     category: {
       type: String,
@@ -34,6 +36,7 @@ const expenseSchema = new Schema(
 expenseSchema.index({ business: 1, date: -1 });
 expenseSchema.index({ business: 1, category: 1, date: -1 });
 expenseSchema.index({ business: 1, billedDocumentId: 1 });
+expenseSchema.index({ business: 1, backupId: 1 }, { unique: true, sparse: true });
 
 export type ExpenseRecord = InferSchemaType<typeof expenseSchema>;
 export const Expense = model('Expense', expenseSchema);
