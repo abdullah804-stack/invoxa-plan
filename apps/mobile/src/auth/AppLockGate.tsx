@@ -27,12 +27,15 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     let active = true;
 
     void (async () => {
-      const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
-      if (!active) return;
-      setLabel(support.label);
-      // Enabled but unusable on this device would strand the user.
-      if (settings.enabled && support.available && support.enrolled) setLocked(true);
-      setGateReady(true);
+      try {
+        const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
+        if (!active) return;
+        setLabel(support.label);
+        // Enabled but unusable on this device would strand the user.
+        if (settings.enabled && support.available && support.enrolled) setLocked(true);
+      } finally {
+        if (active) setGateReady(true);
+      }
     })();
 
     return () => {
@@ -65,6 +68,8 @@ export function AppLockGate({ children }: { children: ReactNode }) {
           ) {
             setLocked(true);
           }
+        } catch {
+          // A local settings read failure must not permanently blank the app.
         } finally {
           setGateReady(true);
         }
