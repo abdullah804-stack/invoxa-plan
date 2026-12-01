@@ -45,8 +45,10 @@ export function AiConsentCard({ onAccept }: { onAccept: () => void }) {
       <Text style={[styles.body, { color: colors.textMuted }]}>
         Your description, the sentence you dictate, or the receipt photo is sent to the AI provider
         this server is set up with (Google Gemini, Groq or DeepSeek). On a free tier that provider
-        may use prompts to improve its products. Invoxa never sends your client list, invoices,
-        addresses or emails, and email addresses and links you type are removed before sending.
+        may use prompts to improve its products. Invoxa never sends your client list or your
+        invoices as a whole, never an address or an email, and email addresses and links you type
+        are removed before sending. A reminder sends only that client's name, the invoice number,
+        the amount and the due date.
       </Text>
       <Button title="I understand — continue" onPress={onAccept} />
     </Card>

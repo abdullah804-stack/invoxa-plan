@@ -1,13 +1,14 @@
-import { buildReminderMessage, can, daysBetween, formatDate, formatMoney } from '@invoxa/shared';
+import { can, daysBetween, formatDate, formatMoney } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { DocumentRow } from '../../src/components/DocumentRow';
 import { IconTile } from '../../src/components/IconTile';
 import { Monogram } from '../../src/components/Monogram';
+import { ReminderSheet } from '../../src/components/ReminderSheet';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { Skeleton, SkeletonRows } from '../../src/components/Skeleton';
@@ -207,6 +208,7 @@ export default function DashboardScreen() {
   const profile = useProfile();
   const runRecurring = useRunRecurring();
   const ranRecurring = useRef(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   useEffect(() => {
     if (ranRecurring.current || !activeRole || !can(activeRole, 'drafts:create')) return;
@@ -226,25 +228,6 @@ export default function DashboardScreen() {
   const canCreate = activeRole ? can(activeRole, 'drafts:create') : false;
   const canUseAi = activeRole ? can(activeRole, 'ai:use') : false;
   const nextPayment = nextPaymentFor(summary.data, reminders.data);
-
-  /**
-   * One tap from the dashboard: the same reminder text the invoice screen builds,
-   * handed to the phone's share sheet. Invoxa never sends it itself.
-   */
-  const sendReminder = () => {
-    if (!nextPayment) return;
-    const message = buildReminderMessage({
-      clientName: nextPayment.clientName,
-      businessName: profile.data?.business.name ?? businessName,
-      number: nextPayment.number,
-      amount: nextPayment.amount,
-      currency: nextPayment.currency,
-      dueDate: nextPayment.dueDate,
-      daysUntilDue: nextPayment.daysLeft,
-      language: profile.data?.business.language,
-    });
-    void Share.share({ message: message.body, title: message.subject }).catch(() => undefined);
-  };
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -482,7 +465,7 @@ export default function DashboardScreen() {
                         accessibilityLabel={`Send ${
                           nextPayment.clientName ?? 'the client'
                         } a reminder about ${nextPayment.number ?? 'this invoice'}`}
-                        onPress={sendReminder}
+                        onPress={() => setReminderOpen(true)}
                         style={({ pressed }) => [
                           styles.remind,
                           { backgroundColor: colors.inverse },
@@ -565,6 +548,22 @@ export default function DashboardScreen() {
           </>
         )}
       </ScrollView>
+
+      {nextPayment ? (
+        <ReminderSheet
+          visible={reminderOpen}
+          onClose={() => setReminderOpen(false)}
+          documentId={nextPayment.id}
+          clientName={nextPayment.clientName}
+          number={nextPayment.number}
+          amount={nextPayment.amount}
+          currency={nextPayment.currency}
+          dueDate={nextPayment.dueDate}
+          daysUntilDue={nextPayment.daysLeft}
+          businessName={profile.data?.business.name ?? businessName}
+          language={profile.data?.business.language}
+        />
+      ) : null}
     </Screen>
   );
 }
