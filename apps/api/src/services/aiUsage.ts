@@ -7,7 +7,11 @@ import { AiUsage } from '../models/aiUsage.js';
 import { requestToday } from './documents.js';
 
 function isDuplicateKey(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: number }).code === 11000
+  );
 }
 
 /**
