@@ -1,4 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { deleteAccountSchema, loginSchema, registerSchema, type Role } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { errors } from '../errors.js';
@@ -17,10 +19,13 @@ import { signToken } from '../auth/token.js';
 import { Business } from '../models/business.js';
 import { Membership } from '../models/membership.js';
 import { AiDailyUsage } from '../models/aiDailyUsage.js';
+import { GoogleAuthCode } from '../models/googleAuthCode.js';
 import { User } from '../models/user.js';
 import { defaultBusinessFields } from '../services/business.js';
 import { purgeBusiness } from '../services/purge.js';
 import { parseOrThrow } from '../validation.js';
+
+const googleExchangeSchema = z.object({ code: z.string().min(32).max(128) });
 
 interface AuthRouteOptions {
   config: ApiConfig;
@@ -197,6 +202,25 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
     },
   );
 
+  app.post(
+    '/auth/google/exchange',
+    { config: { rateLimit: { max: config.rateLimits.authMax, timeWindow: '1 minute' } } },
+    async (request) => {
+      const input = parseOrThrow(googleExchangeSchema, request.body ?? {});
+      const codeHash = createHash('sha256').update(input.code).digest('hex');
+      const exchange = await GoogleAuthCode.findOneAndDelete({
+        codeHash,
+        expiresAt: { $gt: new Date() },
+      });
+      if (!exchange) {
+        throw errors.unauthenticated('That Google sign-in code has expired or was already used.');
+      }
+      return {
+        token: signToken(String(exchange.userId), config.jwtSecret, config.jwtExpiresIn),
+      };
+    },
+  );
+
   app.get(
     '/auth/google/callback',
     { config: { rateLimit: { max: config.rateLimits.authMax, timeWindow: '1 minute' } } },
@@ -217,7 +241,15 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
 
       try {
         const { userId, created } = await completeGoogleSignIn(config, code);
-        back.searchParams.set('token', signToken(userId, config.jwtSecret, config.jwtExpiresIn));
+        const exchangeCode = randomBytes(32).toString('base64url');
+        await GoogleAuthCode.create({
+          codeHash: createHash('sha256').update(exchangeCode).digest('hex'),
+          userId,
+          expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+        });
+        // Only a short-lived, one-use code reaches the app URL. The session JWT
+        // is returned later over HTTPS by the explicit exchange endpoint.
+        back.searchParams.set('code', exchangeCode);
         back.searchParams.set('created', created ? '1' : '0');
       } catch (error) {
         // Back to the app with a flag instead of raw JSON in a browser window.
