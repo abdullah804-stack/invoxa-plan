@@ -8,6 +8,7 @@ import {
   readQueue,
   removeQueued,
   setQueuedConflict,
+  setQueuedFailure,
 } from '../lib/offline';
 import { ApiError } from './client';
 import {
@@ -1062,10 +1063,20 @@ export function useSyncOfflineDrafts() {
         });
       }
 
+      // A draft the server would not take stays queued with its reason, so the
+      // user can see why and decide, instead of it waiting forever unexplained.
+      const failed = response.results.filter((result) => result.status === 'failed');
+      for (const result of failed) {
+        await setQueuedFailure(activeBusinessId, result.clientUuid, {
+          message: result.message ?? 'The server did not accept this draft.',
+          detectedAt: new Date().toISOString(),
+        });
+      }
       return {
         sent: pending.length,
         synced: done.length,
         conflicts: conflicts.length,
+        failed: failed.length,
         remaining: (await readQueue(activeBusinessId)).length,
       };
     },

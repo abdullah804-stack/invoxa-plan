@@ -139,7 +139,7 @@ const documentSchema = new Schema(
     currency: { type: String, required: true },
     discount: { type: invoiceDiscountSchema },
     taxRateBp: { type: Number, default: 0 },
-    taxMode: { type: String, enum: ['added', 'included'], default: 'added' },
+    taxMode: { type: String, enum: ['added', 'included', 'exempt'], default: 'added' },
     issueDate: { type: String },
     dueDate: { type: String },
     validUntil: { type: String },
@@ -167,6 +167,11 @@ documentSchema.index({ business: 1, clientUuid: 1 }, { unique: true });
 documentSchema.index(
   { business: 1, docType: 1, number: 1 },
   { unique: true, partialFilterExpression: { number: { $type: 'string' } } },
+);
+/** An estimate converts at most once: a second invoice would bill it twice. */
+documentSchema.index(
+  { business: 1, convertedFrom: 1 },
+  { unique: true, partialFilterExpression: { convertedFrom: { $type: 'objectId' } } },
 );
 documentSchema.index({ business: 1, status: 1, dueDate: 1 });
 documentSchema.index({ business: 1, clientId: 1 });

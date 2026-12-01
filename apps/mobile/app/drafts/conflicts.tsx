@@ -37,9 +37,11 @@ function shortDate(value: string | null): string {
 }
 
 /**
- * Drafts the server refused because they changed elsewhere. Each one waits here
- * until the user decides: keep the phone copy (which wins, or becomes a new draft
- * when the server copy was already issued) or discard it.
+ * Drafts the server would not take. A conflict is a draft that changed elsewhere;
+ * a failure is a draft the server rejected for a reason the phone cannot fix on
+ * its own. Both wait here until the user decides: keep the phone copy (which
+ * wins, or becomes a new draft when the server copy was already issued), retry
+ * it with the next sync, or discard it.
  */
 export default function DraftConflictsScreen() {
   const { colors } = useTheme();
@@ -48,7 +50,7 @@ export default function DraftConflictsScreen() {
   const resolve = useResolveOfflineConflict();
   const [notice, setNotice] = useState<string | null>(null);
 
-  const conflicts = (offline.data ?? []).filter((item) => item.conflict);
+  const conflicts = (offline.data ?? []).filter((item) => item.conflict || item.failure);
 
   const act = (item: QueuedDraft, action: 'keep' | 'discard') => {
     setNotice(null);
@@ -89,13 +91,14 @@ export default function DraftConflictsScreen() {
           >
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
-          <Text style={[styles.title, { color: colors.text }]}>Draft conflicts</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Drafts to review</Text>
           <View style={styles.spacer} />
         </View>
 
         <Text style={[styles.intro, { color: colors.textMuted }]}>
-          These drafts were edited here and somewhere else at the same time. Nothing is lost: keep
-          the copy on this phone or discard it.
+          These drafts are still on this phone because the server would not take them, either
+          because they changed somewhere else or because something they point at is gone. Nothing is
+          lost: keep the copy on this phone, or discard it.
         </Text>
 
         {notice ? (
@@ -125,6 +128,7 @@ export default function DraftConflictsScreen() {
           conflicts.map((item) => {
             const total = phoneTotal(item);
             const conflict = item.conflict;
+            const reason = conflict?.message ?? item.failure?.message ?? 'This draft was not sent.';
             const wasIssued = Boolean(conflict?.serverStatus && conflict.serverStatus !== 'draft');
             const keeping =
               resolve.isPending &&
@@ -148,7 +152,7 @@ export default function DraftConflictsScreen() {
                   line{item.payload.items.length === 1 ? '' : 's'}
                 </Text>
 
-                <Text style={[styles.body, { color: colors.danger }]}>{conflict?.message}</Text>
+                <Text style={[styles.body, { color: colors.danger }]}>{reason}</Text>
 
                 {conflict?.serverStatus ? (
                   <View style={[styles.serverBox, { borderColor: colors.border }]}>

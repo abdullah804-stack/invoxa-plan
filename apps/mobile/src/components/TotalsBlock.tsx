@@ -15,7 +15,7 @@ export interface TotalsForDisplay {
 interface TotalsBlockProps {
   totals: TotalsForDisplay;
   currency: string;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
 }
 
 /** Subtotal, discount, tax, total, paid and balance, in that order. */
@@ -32,7 +32,12 @@ export function TotalsBlock({ totals, currency, taxMode }: TotalsBlockProps) {
   }
   if (totals.tax !== 0) {
     rows.push({
-      label: taxMode === 'included' ? LABELS.taxIncluded : LABELS.taxAdded,
+      label:
+        taxMode === 'exempt'
+          ? LABELS.taxExempt
+          : taxMode === 'included'
+            ? LABELS.taxIncluded
+            : LABELS.taxAdded,
       value: totals.tax,
       muted: true,
     });

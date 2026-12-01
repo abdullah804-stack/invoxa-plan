@@ -249,6 +249,15 @@ export default function ClientDetailScreen() {
                   }
                 />
                 <Button
+                  title="Repeat an invoice"
+                  variant="secondary"
+                  onPress={() =>
+                    router.push(
+                      `/quick?clientId=${client.id}&clientName=${encodeURIComponent(client.name)}`,
+                    )
+                  }
+                />
+                <Button
                   title={client.archived ? 'Restore client' : 'Archive client'}
                   variant="secondary"
                   loading={updateClient.isPending}

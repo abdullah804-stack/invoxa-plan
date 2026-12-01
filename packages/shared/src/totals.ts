@@ -18,12 +18,13 @@ import {
  *  4. base       = subtotal - discount
  *  5. tax added  : tax = round(base x rate / 10000); total = base + tax
  *  6. tax incl.  : total = base; tax = round(base x rate / (10000 + rate))
+ *     tax exempt : no tax is charged at all, whatever the rate says
  *  7. late fees  : total = base + tax + fees (fees are never taxed)
  *
  * Paid = sum of payments (including applied credit notes), balance = total - paid.
  */
 
-export type TaxMode = 'added' | 'included';
+export type TaxMode = 'added' | 'included' | 'exempt';
 
 export interface LineItemInput {
   /** Up to 3 decimals, e.g. 1.5 hours. */
@@ -169,7 +170,12 @@ export function computeTotals(input: DocumentTotalsInput): DocumentTotals {
   let preTax: MinorUnits;
   let totalBeforeFees: MinorUnits;
 
-  if (taxMode === 'included') {
+  if (taxMode === 'exempt') {
+    // Tax exempt: the rate is ignored, so a stale preset cannot charge tax.
+    tax = 0;
+    preTax = base;
+    totalBeforeFees = base;
+  } else if (taxMode === 'included') {
     totalBeforeFees = base;
     tax = fromBigIntMinor(
       roundHalfAwayFromZero(BigInt(base) * BigInt(taxRateBp), BigInt(10000 + taxRateBp)),

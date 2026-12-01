@@ -5,6 +5,7 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,11 +14,26 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
+import { AppSync } from '../src/components/AppSync';
+import { PrivacyShield } from '../src/components/PrivacyShield';
+import { motion } from '../src/theme/tokens';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // The splash screen may already be hidden during fast refresh.
 });
+
+// Expo's floating Tools button (the grey gear) is part of the development menu,
+// not this app. Hide it so it never sits on top of a screen; shaking the phone
+// still opens the menu. No effect in a production build.
+type DevMenuPreferences = {
+  setPreferencesAsync: (preferences: { showFloatingActionButton: boolean }) => Promise<void>;
+};
+
+if (__DEV__) {
+  const preferences = requireOptionalNativeModule<DevMenuPreferences>('DevMenuPreferences');
+  void preferences?.setPreferencesAsync({ showFloatingActionButton: false }).catch(() => undefined);
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -67,10 +83,13 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   return (
     <>
       <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+      <AppSync />
       <AppLockGate>
         <Stack
           screenOptions={{
             headerShown: false,
+            animation: 'slide_from_right',
+            animationDuration: motion.screen,
             contentStyle: { backgroundColor: colors.background },
           }}
         >
@@ -79,6 +98,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="document/ai" />
           <Stack.Screen name="recurring/index" />
           <Stack.Screen name="recurring/new" />
+          <Stack.Screen name="expenses" />
           <Stack.Screen name="expense/new" />
           <Stack.Screen name="expense/report" />
           <Stack.Screen name="business/index" />
@@ -86,6 +106,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="business/join" />
           <Stack.Screen name="business/team" />
           <Stack.Screen name="activity" />
+          <Stack.Screen name="ask" />
+          <Stack.Screen name="write" />
+          <Stack.Screen name="quick" />
           <Stack.Screen name="projects/index" />
           <Stack.Screen name="project/new" />
           <Stack.Screen name="project/[id]" />
@@ -99,6 +122,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="privacy" />
           <Stack.Screen name="account/delete" />
         </Stack>
+        <PrivacyShield />
       </AppLockGate>
     </>
   );

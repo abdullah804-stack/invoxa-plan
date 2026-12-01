@@ -33,6 +33,7 @@ import {
   useUpdateDocument,
 } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
+import { AiConsentCard, useAiConsent } from '../../src/components/AiConsent';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { ClientPicker } from '../../src/components/ClientPicker';
@@ -66,6 +67,8 @@ interface ItemDraft {
   quantity: string;
   unitPrice: string;
   discount: string;
+  /** "hours", "days" or whatever the line is priced in; kept on reuse. */
+  unit?: string;
   /** Kept when the line came from tracked time, so saving keeps the link. */
   timeEntryIds?: string[];
   /** Kept when the line carries a billable expense. */
@@ -87,6 +90,7 @@ const DISCOUNT_OPTIONS: { value: DiscountType; label: string }[] = [
 const TAX_OPTIONS: { value: TaxMode; label: string }[] = [
   { value: 'added', label: 'Added' },
   { value: 'included', label: 'Included' },
+  { value: 'exempt', label: 'Exempt' },
 ];
 
 const REFINE_TONES = [
@@ -142,6 +146,9 @@ export default function DocumentEditorScreen() {
   const updateDocument = useUpdateDocument();
   const saveSavedItem = useCreateSavedItem();
   const refine = useRefineText();
+  // Refine sends the note to an AI provider, so it asks the same one-time
+  // notice as describing an invoice and scanning a receipt.
+  const consent = useAiConsent();
 
   const [docType, setDocType] = useState<DocType>(
     isDocType(params.docType) ? params.docType : 'invoice',
@@ -215,6 +222,7 @@ export default function DocumentEditorScreen() {
         quantity: String(item.quantity),
         unitPrice: amountToInput(item.unitPrice, docCurrency),
         discount: item.discountBp ? String(item.discountBp / 100) : '',
+        ...(item.unit ? { unit: item.unit } : {}),
         ...(item.timeEntryIds?.length ? { timeEntryIds: item.timeEntryIds } : {}),
         ...(item.expenseIds?.length ? { expenseIds: item.expenseIds } : {}),
       })),
@@ -284,7 +292,12 @@ export default function DocumentEditorScreen() {
     setItems((current) => (current.length === 1 ? current : current.filter((i) => i.key !== key)));
   };
 
-  const addSavedLine = (description: string, unitPrice: number, itemCurrency: string) => {
+  const addSavedLine = (
+    description: string,
+    unitPrice: number,
+    itemCurrency: string,
+    unit?: string | null,
+  ) => {
     if (itemCurrency !== currency) return;
     setItems((current) => [
       ...current.filter((item) => item.description.trim() !== '' || item.unitPrice.trim() !== ''),
@@ -294,6 +307,7 @@ export default function DocumentEditorScreen() {
         quantity: '1',
         unitPrice: amountToInput(unitPrice, currency),
         discount: '',
+        ...(unit ? { unit } : {}),
       },
     ]);
     setSavedOpen(false);
@@ -322,7 +336,7 @@ export default function DocumentEditorScreen() {
       return;
     }
     saveSavedItem.mutate(
-      { description, unitPrice, currency },
+      { description, unitPrice, currency, ...(item.unit ? { unit: item.unit } : {}) },
       {
         onSuccess: () => setNotice('Line saved. Find it under Saved items.'),
         onError: (error) => setNotice(errorMessage(error)),
@@ -357,6 +371,7 @@ export default function DocumentEditorScreen() {
           quantity,
           unitPrice,
           ...(discountBp > 0 ? { discountBp } : {}),
+          ...(item.unit ? { unit: item.unit } : {}),
           ...(item.timeEntryIds?.length ? { timeEntryIds: item.timeEntryIds } : {}),
           ...(item.expenseIds?.length ? { expenseIds: item.expenseIds } : {}),
         });
@@ -417,6 +432,10 @@ export default function DocumentEditorScreen() {
    * the app as prompt text, so the assistant cannot change them.
    */
   const refineNotes = async (tone: 'shorter' | 'friendlier' | 'formal' | 'clearer') => {
+    if (consent.state !== 'given') {
+      setRefineNotice('Please read the AI notice below and continue first.');
+      return;
+    }
     const text = notes.trim();
     if (!text) {
       setRefineNotice('Write a note first, then refine it.');
@@ -819,9 +838,11 @@ export default function DocumentEditorScreen() {
                   keyboardType="decimal-pad"
                   error={errors['taxRate']}
                   hint={
-                    taxMode === 'included'
-                      ? 'Prices already include tax; the tax is taken out of the total.'
-                      : 'Tax is added on top of the discounted subtotal.'
+                    taxMode === 'exempt'
+                      ? 'No tax is charged on this document, whatever the rate says.'
+                      : taxMode === 'included'
+                        ? 'Prices already include tax; the tax is taken out of the total.'
+                        : 'Tax is added on top of the discounted subtotal.'
                   }
                 />
                 {(profile.data?.business.taxPresets.length ?? 0) > 0 ? (
@@ -873,16 +894,20 @@ export default function DocumentEditorScreen() {
                   <Text style={[styles.refineLabel, { color: colors.textMuted }]}>
                     Refine notes with AI
                   </Text>
-                  <View style={styles.refineChips}>
-                    {REFINE_TONES.map((tone) => (
-                      <FilterChip
-                        key={tone.value}
-                        label={tone.label}
-                        selected={false}
-                        onPress={() => void refineNotes(tone.value)}
-                      />
-                    ))}
-                  </View>
+                  {consent.state === 'needs' ? (
+                    <AiConsentCard onAccept={consent.accept} />
+                  ) : consent.state === 'given' ? (
+                    <View style={styles.refineChips}>
+                      {REFINE_TONES.map((tone) => (
+                        <FilterChip
+                          key={tone.value}
+                          label={tone.label}
+                          selected={false}
+                          onPress={() => void refineNotes(tone.value)}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
                   {refine.isPending ? (
                     <Text style={[styles.footerHint, { color: colors.textMuted }]}>Rewriting…</Text>
                   ) : refineNotice ? (
@@ -1010,7 +1035,9 @@ export default function DocumentEditorScreen() {
               key={item.id}
               accessibilityRole="button"
               accessibilityLabel={`Add ${item.description}`}
-              onPress={() => addSavedLine(item.description, item.unitPrice, item.currency)}
+              onPress={() =>
+                addSavedLine(item.description, item.unitPrice, item.currency, item.unit)
+              }
               style={[
                 styles.savedRow,
                 { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1022,6 +1049,7 @@ export default function DocumentEditorScreen() {
                 </Text>
                 <Text style={[styles.clientHint, { color: colors.textMuted }]}>
                   {amountToInput(item.unitPrice, item.currency)} {item.currency}
+                  {item.unit ? ` / ${item.unit}` : ''}
                 </Text>
               </View>
               <Ionicons name="add" size={18} color={colors.accent} />

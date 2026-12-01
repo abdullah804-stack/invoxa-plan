@@ -17,10 +17,12 @@ import {
   useCreateExpense,
   useDeleteExpense,
   useExpense,
+  useExpenses,
   useProfile,
   useScanReceipt,
   useUpdateExpense,
 } from '../../src/api/hooks';
+import { AiConsentCard, useAiConsent } from '../../src/components/AiConsent';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { FilterChip } from '../../src/components/FilterChip';
@@ -32,7 +34,7 @@ import { amountToInput, parseAmountToMinor } from '../../src/lib/money';
 import { pickReceiptDataUrl } from '../../src/lib/receipt';
 import { spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import type { ExpenseCategory } from '../../src/api/types';
+import type { Expense, ExpenseCategory } from '../../src/api/types';
 
 const CATEGORIES = Object.entries(EXPENSE_CATEGORY_LABELS) as [ExpenseCategory, string][];
 
@@ -52,6 +54,12 @@ export default function ExpenseFormScreen() {
   const update = useUpdateExpense(id ?? '');
   const remove = useDeleteExpense();
   const scan = useScanReceipt();
+  // Used only to spot a receipt that has already been logged.
+  const recentExpenses = useExpenses({});
+  const [duplicate, setDuplicate] = useState<Expense | null>(null);
+  // A receipt photo is sent to the AI provider, so the same notice as the
+  // drafting screen comes first.
+  const consent = useAiConsent();
 
   const currency = profile.data?.business.currency ?? 'USD';
 
@@ -60,6 +68,8 @@ export default function ExpenseFormScreen() {
   const [description, setDescription] = useState('');
   const [vendor, setVendor] = useState('');
   const [amount, setAmount] = useState('');
+  /** Tax already inside the amount, in the business currency. */
+  const [tax, setTax] = useState('');
   const [notes, setNotes] = useState('');
   const [billable, setBillable] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
@@ -73,6 +83,7 @@ export default function ExpenseFormScreen() {
     setDescription(current.description);
     setVendor(current.vendor ?? '');
     setAmount(amountToInput(current.amount, current.currency));
+    setTax(current.taxMinor > 0 ? amountToInput(current.taxMinor, current.currency) : '');
     setNotes(current.notes ?? '');
     setBillable(current.billable);
   }, [expense.data]);
@@ -83,6 +94,11 @@ export default function ExpenseFormScreen() {
   // The photo is read once and dropped; only these fields are kept.
   const scanPhoto = async () => {
     setScanNotice(null);
+    setDuplicate(null);
+    if (consent.state !== 'given') {
+      setScanNotice('Read the notice below and continue to scan a receipt.');
+      return;
+    }
     try {
       const image = await pickReceiptDataUrl();
       if (!image) return;
@@ -91,8 +107,23 @@ export default function ExpenseFormScreen() {
       setDescription(receipt.description);
       setVendor(receipt.vendor ?? '');
       setAmount(amountToInput(receipt.amount, receipt.currency));
+      setTax(
+        receipt.taxMinor && receipt.taxMinor > 0
+          ? amountToInput(receipt.taxMinor, receipt.currency)
+          : '',
+      );
       setCategory(receipt.category);
       if (receipt.date) setDate(receipt.date);
+      // Same amount, same day: probably the same receipt photographed twice.
+      const sameDay = receipt.date ?? today();
+      const match = (recentExpenses.data?.expenses ?? []).find(
+        (entry) =>
+          entry.amount === receipt.amount &&
+          entry.date === sameDay &&
+          entry.currency === receipt.currency &&
+          entry.id !== id,
+      );
+      setDuplicate(match ?? null);
       setScanNotice('Filled from the receipt. The photo was not saved or synced.');
     } catch (caught) {
       setScanNotice(errorMessage(caught));
@@ -115,12 +146,23 @@ export default function ExpenseFormScreen() {
       return;
     }
 
+    const taxMinor = tax.trim() ? parseAmountToMinor(tax, currency) : 0;
+    if (taxMinor === null || taxMinor < 0) {
+      setError('Enter the tax inside the amount, or leave it empty');
+      return;
+    }
+    if (taxMinor > minor) {
+      setError('Tax cannot be more than the amount');
+      return;
+    }
+
     const input = {
       date: date.trim(),
       category,
       description: description.trim(),
       amount: minor,
       currency,
+      taxMinor,
       billable,
       ...(vendor.trim() ? { vendor: vendor.trim() } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -192,14 +234,32 @@ export default function ExpenseFormScreen() {
             </Card>
           ) : (
             <>
+              {consent.state === 'needs' ? <AiConsentCard onAccept={consent.accept} /> : null}
               <Button
                 title="Scan a receipt"
                 variant="secondary"
                 onPress={() => void scanPhoto()}
                 loading={scan.isPending}
+                disabled={consent.state !== 'given'}
               />
               {scanNotice ? (
                 <Text style={[styles.hint, { color: colors.textMuted }]}>{scanNotice}</Text>
+              ) : null}
+              {duplicate ? (
+                <View style={[styles.duplicate, { backgroundColor: colors.surfaceMuted }]}>
+                  <Text style={[styles.hint, { color: colors.text }]}>
+                    This looks like an expense you already logged: {duplicate.description} ·{' '}
+                    {formatMoney(duplicate.amount, duplicate.currency)} on {duplicate.date}.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Open the existing expense"
+                    onPress={() => router.push(`/expense/new?id=${duplicate.id}`)}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.hint, { color: colors.text }]}>Open it</Text>
+                  </Pressable>
+                </View>
               ) : null}
 
               <TextField
@@ -217,6 +277,16 @@ export default function ExpenseFormScreen() {
                 placeholder="24.00"
                 keyboardType="decimal-pad"
                 maxLength={14}
+              />
+
+              <TextField
+                label={`Tax included (${currency})`}
+                value={tax}
+                onChangeText={setTax}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+                maxLength={14}
+                hint="Optional, for your tax report"
               />
 
               <View style={styles.field}>
@@ -358,6 +428,12 @@ const styles = StyleSheet.create({
   },
   hint: {
     ...typeScale.small,
+  },
+  duplicate: {
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.xs,
   },
   toggleRow: {
     flexDirection: 'row',

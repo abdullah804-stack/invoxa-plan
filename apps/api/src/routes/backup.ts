@@ -337,6 +337,7 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           description: item.description,
           unitPrice: item.unitPrice,
           currency: item.currency,
+          ...(item.unit ? { unit: item.unit } : {}),
         })),
       };
     },
@@ -624,11 +625,11 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
       const savedItems = scoped(SavedItem, context);
       const knownItems = new Set(
         (await findAll(savedItems)).map(
-          (item) => `${item.description}|${item.unitPrice}|${item.currency}`,
+          (item) => `${item.description}|${item.unitPrice}|${item.currency}|${item.unit ?? ''}`,
         ),
       );
       for (const row of input.savedItems) {
-        const key = `${row.description}|${row.unitPrice}|${row.currency}`;
+        const key = `${row.description}|${row.unitPrice}|${row.currency}|${row.unit ?? ''}`;
         if (knownItems.has(key)) {
           skipped.savedItems += 1;
           continue;
@@ -637,6 +638,7 @@ export const backupRoutes: FastifyPluginAsync<BackupRouteOptions> = async (app, 
           description: row.description,
           unitPrice: row.unitPrice,
           currency: row.currency,
+          ...(row.unit ? { unit: row.unit } : {}),
         });
         knownItems.add(key);
         restored.savedItems += 1;

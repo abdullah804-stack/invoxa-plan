@@ -226,6 +226,20 @@ describe('payments and balance', () => {
   });
 });
 
+describe('tax exempt documents', () => {
+  it('charges no tax whatever the rate says', () => {
+    const totals = computeTotals({
+      items: [{ quantity: 1, unitPrice: 10000 }],
+      taxRateBp: 2000,
+      taxMode: 'exempt',
+    });
+
+    expect(totals.tax).toBe(0);
+    expect(totals.preTax).toBe(10000);
+    expect(totals.total).toBe(10000);
+  });
+});
+
 describe('outstanding totals per currency', () => {
   it('excludes drafts and void documents', () => {
     const result = computeOutstanding([

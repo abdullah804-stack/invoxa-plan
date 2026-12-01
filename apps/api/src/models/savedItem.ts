@@ -7,6 +7,8 @@ const savedItemSchema = new Schema(
     description: { type: String, required: true, trim: true, maxlength: 500 },
     unitPrice: { type: Number, required: true },
     currency: { type: String, required: true },
+    /** Free-form unit, e.g. "hours" or "pcs", kept so reuse is faithful. */
+    unit: { type: String, trim: true, maxlength: 20 },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

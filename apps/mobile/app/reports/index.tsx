@@ -15,6 +15,7 @@ import type { ReportRange } from '../../src/api/types';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { FilterChip } from '../../src/components/FilterChip';
+import { PageHeader } from '../../src/components/PageHeader';
 import { Screen } from '../../src/components/Screen';
 import { Skeleton } from '../../src/components/Skeleton';
 import { EmptyState, ErrorState } from '../../src/components/States';
@@ -81,18 +82,18 @@ export default function ReportsScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            hitSlop={12}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </Pressable>
-          <Text style={[styles.title, { color: colors.text }]}>Reports</Text>
-          <View style={styles.spacer} />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          hitSlop={10}
+          style={styles.backRow}
+        >
+          <Ionicons name="chevron-back" size={18} color={colors.text} />
+          <Text style={[styles.backLabel, { color: colors.text }]}>Back</Text>
+        </Pressable>
+
+        <PageHeader eyebrow="Money" title="Reports" icon="stats-chart-outline" />
 
         <View style={styles.presets}>
           {(['month', 'quarter', 'year'] as const).map((option) => (
@@ -110,6 +111,53 @@ export default function ReportsScreen() {
             />
           ))}
         </View>
+
+        {cashFlow.data?.currencies[0] ? (
+          <View style={[styles.hero, { backgroundColor: colors.inverse }]}>
+            <Text style={[styles.heroEyebrow, { color: colors.inverseMuted }]}>
+              Collected · {cashFlow.data.currencies[0].currency}
+            </Text>
+            <Text
+              style={[styles.heroAmount, { color: colors.onInverse }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {formatMoney(
+                cashFlow.data.currencies[0].collected,
+                cashFlow.data.currencies[0].currency,
+              )}
+            </Text>
+            <View style={[styles.heroStats, { borderTopColor: colors.inverseBorder }]}>
+              <View style={styles.heroStat}>
+                <Text style={[styles.heroEyebrow, { color: colors.inverseMuted }]}>Invoiced</Text>
+                <Text style={[styles.heroStatValue, { color: colors.onInverse }]} numberOfLines={1}>
+                  {formatMoney(
+                    cashFlow.data.currencies[0].invoiced,
+                    cashFlow.data.currencies[0].currency,
+                  )}
+                </Text>
+              </View>
+              <View style={styles.heroStat}>
+                <Text style={[styles.heroEyebrow, { color: colors.inverseMuted }]}>Overdue</Text>
+                <Text style={[styles.heroStatValue, { color: colors.onInverse }]} numberOfLines={1}>
+                  {formatMoney(
+                    cashFlow.data.currencies[0].overdue,
+                    cashFlow.data.currencies[0].currency,
+                  )}
+                </Text>
+              </View>
+              <View style={styles.heroStat}>
+                <Text style={[styles.heroEyebrow, { color: colors.inverseMuted }]}>
+                  Days to pay
+                </Text>
+                <Text style={[styles.heroStatValue, { color: colors.onInverse }]} numberOfLines={1}>
+                  {cashFlow.data.currencies[0].averageDaysToPay ?? '—'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
 
         {notice ? (
           <View style={[styles.notice, { backgroundColor: colors.accentSoft }]}>
@@ -365,17 +413,38 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingBottom: spacing.xxl,
   },
-  topBar: {
+  backRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 2,
+    alignSelf: 'flex-start',
+  },
+  backLabel: {
+    ...typeScale.bodyStrong,
+  },
+  hero: {
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  heroEyebrow: {
+    ...typeScale.eyebrow,
+  },
+  heroAmount: {
+    ...typeScale.money,
+  },
+  heroStats: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
     gap: spacing.md,
   },
-  title: {
-    ...typeScale.section,
+  heroStat: {
     flex: 1,
+    gap: 3,
   },
-  spacer: {
-    width: 24,
+  heroStatValue: {
+    ...typeScale.bodyStrong,
   },
   presets: {
     flexDirection: 'row',

@@ -20,6 +20,10 @@ const SECTIONS: { title: string; body: string }[] = [
     body: 'Your signed-in session, the invoice and estimate PDFs you print or share, the reminder notifications you schedule, draft edits kept for offline use, and your app-lock setting. The app lock uses your phone’s fingerprint or face; Invoxa never sees that data.',
   },
   {
+    title: 'While the app is in the background',
+    body: 'Leaving Invoxa covers what is on screen, so the app switcher shows a lock instead of your invoice, client list or totals. The cover goes away the moment the app is back in front of you.',
+  },
+  {
     title: 'How long things are kept',
     body: 'Invoices, clients and expenses stay until you delete them. The activity log keeps the newest 250 entries per business. AI daily-usage counters are deleted after 30 days. Deleted drafts are removed straight away; issued documents are voided so numbers are never reused.',
   },

@@ -1,81 +1,124 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { fonts } from '../../src/theme/tokens';
+import { Easing, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fonts, motion, radius } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+/**
+ * Five destinations only: Invoices and Clients on the left, Home in the middle,
+ * Work and Settings on the right. Expenses lives one tap deeper from Work and
+ * Home so the bar stays quiet.
+ */
+const TABS: {
+  name: string;
+  title: string;
+  icon: IconName;
+  activeIcon: IconName;
+  center?: boolean;
+}[] = [
+  {
+    name: 'invoices',
+    title: 'Invoices',
+    icon: 'document-text-outline',
+    activeIcon: 'document-text',
+  },
+  { name: 'clients', title: 'Clients', icon: 'people-outline', activeIcon: 'people' },
+  { name: 'index', title: 'Home', icon: 'home-outline', activeIcon: 'home', center: true },
+  { name: 'work', title: 'Work', icon: 'briefcase-outline', activeIcon: 'briefcase' },
+  { name: 'settings', title: 'Settings', icon: 'options-outline', activeIcon: 'options' },
+];
 
 export default function TabsLayout() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        // A plain, calm cross-fade: no drift, no zoom, just one screen quietly
+        // replacing the next.
+        animation: 'fade',
+        transitionSpec: {
+          animation: 'timing',
+          config: { duration: motion.screen, easing: Easing.inOut(Easing.quad) },
+        },
+        tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          height: 58 + bottomPad,
+          paddingBottom: bottomPad,
+          paddingTop: 8,
+          elevation: 0,
         },
         tabBarLabelStyle: {
           fontFamily: fonts.bodySemibold,
-          fontSize: 11,
+          fontSize: 10,
+          letterSpacing: 0.2,
+        },
+        tabBarItemStyle: {
+          paddingVertical: 0,
         },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="invoices"
-        options={{
-          title: 'Invoices',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="clients"
-        options={{
-          title: 'Clients',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="work"
-        options={{
-          title: 'Work',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="briefcase-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="expenses"
-        options={{
-          title: 'Expenses',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="receipt-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
+      {TABS.map((tab) => (
+        <Tabs.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{
+            title: tab.title,
+            // The home tab is a raised solid disc, the others are plain glyphs.
+            ...(tab.center
+              ? {
+                  tabBarLabelStyle: {
+                    fontFamily: fonts.bodySemibold,
+                    fontSize: 10,
+                    letterSpacing: 0.2,
+                    marginTop: 2,
+                  },
+                  tabBarIcon: () => (
+                    <View
+                      style={[
+                        styles.centerDisc,
+                        { backgroundColor: colors.inverse, borderColor: colors.surface },
+                      ]}
+                    >
+                      <Ionicons name="home" size={19} color={colors.onInverse} />
+                    </View>
+                  ),
+                }
+              : {
+                  tabBarIcon: ({ color, focused }) => (
+                    <Ionicons
+                      name={focused ? tab.activeIcon : tab.icon}
+                      size={21}
+                      color={String(color)}
+                    />
+                  ),
+                }),
+          }}
+        />
+      ))}
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  centerDisc: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -14,
+    marginBottom: 1,
+  },
+});

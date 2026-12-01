@@ -13,8 +13,12 @@ import {
 import { useSession } from '../../src/auth/SessionProvider';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
+import { IconTile } from '../../src/components/IconTile';
+import { PageHeader } from '../../src/components/PageHeader';
 import { ProjectPicker } from '../../src/components/ProjectPicker';
+import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
+import { SectionHeader } from '../../src/components/SectionHeader';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState, ErrorState } from '../../src/components/States';
 import { TextField } from '../../src/components/TextField';
@@ -102,7 +106,9 @@ export default function WorkScreen() {
           />
         }
       >
-        <Text style={[styles.title, { color: colors.text }]}>Work</Text>
+        <Reveal>
+          <PageHeader eyebrow="Time & projects" title="Work" icon="briefcase-outline" />
+        </Reveal>
 
         <Card style={styles.timerCard}>
           <Text style={[styles.caption, { color: colors.textMuted }]}>
@@ -179,22 +185,16 @@ export default function WorkScreen() {
           {notice ? <Text style={[styles.meta, { color: colors.textMuted }]}>{notice}</Text> : null}
         </Card>
 
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Projects</Text>
-          {canWriteProjects ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="New project"
-              onPress={() => router.push('/project/new')}
-              hitSlop={8}
-            >
-              <Text style={[styles.link, { color: colors.accent }]}>New project</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <SectionHeader
+          title="Projects"
+          {...(canWriteProjects
+            ? { actionLabel: 'New project', onAction: () => router.push('/project/new') }
+            : {})}
+        />
 
         {!canSeeProjects ? (
           <EmptyState
+            icon="shield-outline"
             title="No access"
             message="Ask an owner for a role that can see projects and tracked time."
           />
@@ -207,6 +207,7 @@ export default function WorkScreen() {
           />
         ) : rows.length === 0 ? (
           <EmptyState
+            icon="briefcase-outline"
             title="No active projects"
             message="Create a project to track hours and bill them."
             {...(canWriteProjects
@@ -249,10 +250,27 @@ export default function WorkScreen() {
           onPress={() => router.push('/projects')}
           style={[styles.allRow, { borderColor: colors.border }]}
         >
-          <Text style={[styles.link, { color: colors.accent }]}>
+          <IconTile name="layers-outline" size={34} />
+          <Text style={[styles.allLabel, { color: colors.text }]}>
             All projects, including archived
           </Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.accent} />
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Expenses and costs"
+          onPress={() => router.push('/expenses')}
+          style={[styles.allRow, { borderColor: colors.border }]}
+        >
+          <IconTile name="wallet-outline" size={34} />
+          <View style={styles.allText}>
+            <Text style={[styles.allLabel, { color: colors.text }]}>Expenses</Text>
+            <Text style={[styles.meta, { color: colors.textMuted }]}>
+              Costs, receipts and the monthly total
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       </ScrollView>
 
@@ -276,9 +294,6 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.md,
     paddingBottom: spacing.xxl,
-  },
-  title: {
-    ...typeScale.title,
   },
   timerCard: {
     gap: spacing.sm,
@@ -316,19 +331,6 @@ const styles = StyleSheet.create({
   projectName: {
     ...typeScale.bodyStrong,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionLabel: {
-    ...typeScale.small,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  link: {
-    ...typeScale.small,
-  },
   listCard: {
     padding: 0,
   },
@@ -345,11 +347,18 @@ const styles = StyleSheet.create({
   allRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.md,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
+  },
+  allText: {
+    flex: 1,
+    gap: 2,
+  },
+  allLabel: {
+    ...typeScale.bodyStrong,
+    flex: 1,
   },
 });

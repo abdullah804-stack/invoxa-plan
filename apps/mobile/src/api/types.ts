@@ -41,7 +41,7 @@ export interface Business {
   language: string;
   pageSize: 'A4' | 'LETTER';
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   dueDays: number;
   timeRounding: 'none' | '5' | '15';
   branding: Branding;
@@ -159,7 +159,7 @@ export interface DocumentRecord {
   currency: string;
   discount: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   issueDate: string | null;
   dueDate: string | null;
   validUntil: string | null;
@@ -201,6 +201,7 @@ export interface SavedItem {
   description: string;
   unitPrice: number;
   currency: string;
+  unit: string | null;
 }
 
 export interface ClientCurrencySummary {
@@ -258,7 +259,7 @@ export interface DocumentDraftBody {
   currency: string;
   discount?: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp?: number;
-  taxMode?: 'added' | 'included';
+  taxMode?: 'added' | 'included' | 'exempt';
   issueDate?: string;
   dueDate?: string;
   validUntil?: string;
@@ -280,7 +281,7 @@ export interface AiDraftSuggestion {
   items: AiDraftItem[];
   discount?: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp?: number;
-  taxMode?: 'added' | 'included';
+  taxMode?: 'added' | 'included' | 'exempt';
   notes?: string;
 }
 
@@ -305,6 +306,8 @@ export interface Summary {
   recent: DocumentRecord[];
 }
 
+export type LateRisk = 'unknown' | 'usually_on_time' | 'sometimes_late' | 'likely_late';
+
 export interface ReminderItem {
   id: string;
   number: string | null;
@@ -314,6 +317,10 @@ export interface ReminderItem {
   balance: number;
   total: number;
   daysUntilDue: number;
+  /** How this client has paid before, from their fully paid invoices. */
+  lateRisk: LateRisk;
+  /** Money at stake, weighted by lateness: the order to chase in. */
+  priority: number;
 }
 
 export interface ReminderSettings {
@@ -339,7 +346,7 @@ export interface RecurringSchedule {
   items: DocumentLineItem[];
   discount: { type: 'percent'; valueBp: number } | { type: 'fixed'; valueMinor: number } | null;
   taxRateBp: number;
-  taxMode: 'added' | 'included';
+  taxMode: 'added' | 'included' | 'exempt';
   interval: 'weekly' | 'monthly' | 'yearly';
   intervalCount: number;
   startDate: string;

@@ -71,6 +71,14 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     if (status !== 'signedIn') setLocked(false);
   }, [status]);
 
+  // Coming back to a locked app asks for the fingerprint or face straight away,
+  // rather than making the owner find the button first.
+  useEffect(() => {
+    if (!locked || status !== 'signedIn') return;
+    void attemptUnlock();
+    // Only once per lock; a cancelled prompt waits for the button.
+  }, [locked, status]);
+
   const attemptUnlock = async () => {
     setNotice(null);
     setChecking(true);

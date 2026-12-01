@@ -58,6 +58,10 @@ export function deriveStatus(input: StatusInput): ShownStatus {
     return 'sent';
   }
 
+  // A credit note is money the business owes the client, never money they owe
+  // the business, so a passed date can never make it overdue.
+  if (input.docType === 'credit_note') return 'sent';
+
   const balance = total - paid;
   if (balance > 0 && isPast(input.dueDate, input.today)) return 'overdue';
 

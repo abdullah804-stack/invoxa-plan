@@ -18,12 +18,14 @@ function serializeSavedItem(item: {
   description: string;
   unitPrice: number;
   currency: string;
+  unit?: string | null;
 }) {
   return {
     id: String(item._id),
     description: item.description,
     unitPrice: item.unitPrice,
     currency: item.currency,
+    unit: item.unit ?? null,
   };
 }
 
@@ -50,6 +52,7 @@ export const savedItemRoutes: FastifyPluginAsync<SavedItemRouteOptions> = async 
       description: input.description,
       unitPrice: input.unitPrice,
       currency: input.currency,
+      ...(input.unit ? { unit: input.unit } : {}),
     });
 
     return reply.code(201).send({ savedItem: serializeSavedItem(item) });
