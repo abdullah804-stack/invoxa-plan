@@ -194,13 +194,13 @@ async function markBillingLinks(
     // this draft must remain intact.
     if (expenseIds.length) {
       await Expense.updateMany(
-        { business: doc.business, _id: { $in: expenseIds }, billedDocumentId: doc._id },
+        { business: doc.business, billedDocumentId: doc._id },
         { $unset: { billedDocumentId: 1 } },
       );
     }
     if (timeEntryIds.length) {
       await TimeEntry.updateMany(
-        { business: doc.business, _id: { $in: timeEntryIds }, billedDocumentId: doc._id },
+        { business: doc.business, billedDocumentId: doc._id },
         { $unset: { billedDocumentId: 1 } },
       );
     }
