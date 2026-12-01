@@ -35,6 +35,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Build API for production
+        run: npm run build --workspace @invoxa/api
+
+      - name: Build web export
+        run: npm run build:web
+
       - name: Test
         run: npm test
 
