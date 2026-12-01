@@ -160,8 +160,16 @@ describe('week 14: backup, restore and account deletion', () => {
       currency: 'USD',
       billable: true,
     };
-    const expenseOne = await testApp.request().post('/api/v1/expenses').set(headersFor(owner)).send(expensePayload);
-    const expenseTwo = await testApp.request().post('/api/v1/expenses').set(headersFor(owner)).send(expensePayload);
+    const expenseOne = await testApp
+      .request()
+      .post('/api/v1/expenses')
+      .set(headersFor(owner))
+      .send(expensePayload);
+    const expenseTwo = await testApp
+      .request()
+      .post('/api/v1/expenses')
+      .set(headersFor(owner))
+      .send(expensePayload);
     const timePayload = {
       projectId: project.body.project.id,
       date: '2026-11-20',
@@ -171,8 +179,16 @@ describe('week 14: backup, restore and account deletion', () => {
       currency: 'USD',
       billable: true,
     };
-    const timeOne = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send(timePayload);
-    const timeTwo = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send(timePayload);
+    const timeOne = await testApp
+      .request()
+      .post('/api/v1/time-entries')
+      .set(headersFor(owner))
+      .send(timePayload);
+    const timeTwo = await testApp
+      .request()
+      .post('/api/v1/time-entries')
+      .set(headersFor(owner))
+      .send(timePayload);
     expect(expenseOne.status).toBe(201);
     expect(expenseTwo.status).toBe(201);
     expect(timeOne.status).toBe(201);
@@ -187,8 +203,18 @@ describe('week 14: backup, restore and account deletion', () => {
         docType: 'invoice',
         projectId: project.body.project.id,
         items: [
-          { description: 'Paper', quantity: 1, unitPrice: 9000, expenseIds: [expenseOne.body.expense.id, expenseTwo.body.expense.id] },
-          { description: 'Design', quantity: 1, unitPrice: 12000, timeEntryIds: [timeOne.body.entry.id, timeTwo.body.entry.id] },
+          {
+            description: 'Paper',
+            quantity: 1,
+            unitPrice: 9000,
+            expenseIds: [expenseOne.body.expense.id, expenseTwo.body.expense.id],
+          },
+          {
+            description: 'Design',
+            quantity: 1,
+            unitPrice: 12000,
+            timeEntryIds: [timeOne.body.entry.id, timeTwo.body.entry.id],
+          },
         ],
         currency: 'USD',
       });
@@ -198,7 +224,9 @@ describe('week 14: backup, restore and account deletion', () => {
     expect(exported.body.expenses).toHaveLength(2);
     expect(exported.body.timeEntries).toHaveLength(2);
     expect(exported.body.expenses.every((row: { wasBilled: boolean }) => row.wasBilled)).toBe(true);
-    expect(exported.body.timeEntries.every((row: { wasBilled: boolean }) => row.wasBilled)).toBe(true);
+    expect(exported.body.timeEntries.every((row: { wasBilled: boolean }) => row.wasBilled)).toBe(
+      true,
+    );
 
     const secondId = await newBusiness(owner, 'Backup Duplicate Shop');
     const restored = await testApp

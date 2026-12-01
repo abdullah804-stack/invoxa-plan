@@ -252,19 +252,15 @@ describe('week 12: expenses onto invoices, timer and late fees', () => {
       .post('/api/v1/projects')
       .set(headersFor(owner))
       .send({ name: 'Manual Time', currency: 'USD', hourlyRateMinor: 6000 });
-    const entry = await testApp
-      .request()
-      .post('/api/v1/time-entries')
-      .set(headersFor(owner))
-      .send({
-        projectId: project.body.project.id,
-        date: today(),
-        minutes: 60,
-        description: 'Manual tracked work',
-        hourlyRateMinor: 6000,
-        currency: 'USD',
-        billable: true,
-      });
+    const entry = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send({
+      projectId: project.body.project.id,
+      date: today(),
+      minutes: 60,
+      description: 'Manual tracked work',
+      hourlyRateMinor: 6000,
+      currency: 'USD',
+      billable: true,
+    });
     expect(entry.status).toBe(201);
 
     const draft = await testApp
