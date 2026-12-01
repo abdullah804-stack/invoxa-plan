@@ -16,23 +16,39 @@
     "android": {
       "package": "app.invoxa.mobile",
       "versionCode": 1,
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon-foreground.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#000000"
+      }
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ],
       "expo-status-bar",
       "expo-sharing",
       "expo-document-picker",
       [
         "expo-local-authentication",
-        { "faceIDPermission": "Invoxa uses Face ID to unlock the app on this phone." }
+        {
+          "faceIDPermission": "Invoxa uses Face ID to unlock the app on this phone."
+        }
       ],
       [
         "expo-audio",
@@ -50,6 +66,7 @@
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }
