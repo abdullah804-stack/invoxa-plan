@@ -117,10 +117,16 @@ describe('google sign-in', () => {
       userId: account.userId,
       expiresAt: new Date(Date.now() + 60_000),
     });
-    const first = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    const first = await testApp
+      .request()
+      .post('/api/v1/auth/google/exchange')
+      .send({ code: rawCode });
     expect(first.status).toBe(200);
     expect(typeof first.body.token).toBe('string');
-    const replay = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    const replay = await testApp
+      .request()
+      .post('/api/v1/auth/google/exchange')
+      .send({ code: rawCode });
     expect(replay.status).toBe(401);
   });
 
@@ -132,7 +138,10 @@ describe('google sign-in', () => {
       userId: account.userId,
       expiresAt: new Date(Date.now() - 1000),
     });
-    const response = await testApp.request().post('/api/v1/auth/google/exchange').send({ code: rawCode });
+    const response = await testApp
+      .request()
+      .post('/api/v1/auth/google/exchange')
+      .send({ code: rawCode });
     expect(response.status).toBe(401);
   });
   it('refuses a callback whose state was not signed by us', async () => {
