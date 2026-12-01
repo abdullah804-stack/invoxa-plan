@@ -287,7 +287,7 @@ async function referencedTimeEntries(
   const ids = [...new Set((items ?? []).flatMap((item) => item.timeEntryIds ?? []))];
   if (ids.length === 0) return [];
   if (!projectId) {
-    throw errors.badRequest('Tracked time must belong to a project on this invoice.');
+    throw errors.validation([], 'Tracked time must belong to a project on this invoice.');
   }
 
   const entries = (await scoped(TimeEntry, context).find(
@@ -305,12 +305,12 @@ async function referencedTimeEntries(
   }
 
   for (const entry of entries) {
-    if (!entry.billable) throw errors.badRequest('Only billable time can go on an invoice.');
+    if (!entry.billable) throw errors.validation([], 'Only billable time can go on an invoice.');
     if (String(entry.projectId) !== String(projectId)) {
-      throw errors.badRequest('Tracked time belongs to another project.');
+      throw errors.validation([], 'Tracked time belongs to another project.');
     }
     if (entry.currency !== currency) {
-      throw errors.badRequest(`Tracked time is in ${entry.currency}.`);
+      throw errors.validation([], `Tracked time is in ${entry.currency}.`);
     }
     if (entry.billedDocumentId && String(entry.billedDocumentId) !== docId) {
       throw errors.conflict('That time entry is already on another invoice.');
