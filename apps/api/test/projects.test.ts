@@ -375,16 +375,10 @@ describe('projects and tracked time', () => {
     expect(started.status).toBe(201);
 
     const stop = () =>
-      testApp
-        .request()
-        .post('/api/v1/timer/stop')
-        .set(headersFor(owner))
-        .send({});
+      testApp.request().post('/api/v1/timer/stop').set(headersFor(owner)).send({});
     const responses = await Promise.all([stop(), stop()]);
     expect(responses.some((response) => response.status === 200)).toBe(true);
-    expect(
-      responses.every((response) => [200, 409].includes(response.status)),
-    ).toBe(true);
+    expect(responses.every((response) => [200, 409].includes(response.status))).toBe(true);
 
     const entries = await testApp
       .request()
@@ -407,9 +401,7 @@ describe('projects and tracked time', () => {
         .send({});
     const responses = await Promise.all([bill(), bill()]);
     expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
-    expect(
-      responses.every((response) => [200, 400, 409].includes(response.status)),
-    ).toBe(true);
+    expect(responses.every((response) => [200, 400, 409].includes(response.status))).toBe(true);
 
     const drafts = await testApp
       .request()
