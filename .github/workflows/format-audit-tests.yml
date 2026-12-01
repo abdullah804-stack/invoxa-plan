@@ -1,0 +1,34 @@
+name: Format audit tests
+on:
+  push:
+    branches:
+      - audit/functional-security-hardening
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.ref == 'refs/heads/audit/functional-security-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/functional-security-hardening
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Format the new regression tests
+        run: npx prettier --write apps/api/test/week12.test.ts apps/api/test/week14.test.ts
+      - name: Commit formatting if needed
+        run: |
+          if git diff --quiet; then
+            echo "Already formatted"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/api/test/week12.test.ts apps/api/test/week14.test.ts
+          git commit -m "Format billing and backup regression tests"
+          git push origin HEAD:audit/functional-security-hardening
