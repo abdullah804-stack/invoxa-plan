@@ -132,6 +132,7 @@ export async function runRecurring(options: {
   const documents: string[] = [];
 
   for (const schedule of schedules) {
+    const originalNextRunAt = schedule.nextRunAt;
     let guard = 0;
     let scheduleChanged = false;
 
@@ -220,7 +221,31 @@ export async function runRecurring(options: {
       advance(schedule, scheduledFor);
     }
 
-    if (scheduleChanged) await schedule.save();
+    if (scheduleChanged) {
+      // Compare-and-set prevents a slower worker from overwriting a schedule
+      // that another worker has already advanced, or a user has paused.
+      const update: Record<string, unknown> = {
+        $set: {
+          nextRunAt: schedule.nextRunAt,
+          lastRunAt: schedule.lastRunAt,
+          lastDocumentId: schedule.lastDocumentId,
+          ...(schedule.active === false ? { active: false } : {}),
+        },
+      };
+      if (schedule.lastError) {
+        (update['$set'] as Record<string, unknown>)['lastError'] = schedule.lastError;
+      } else {
+        update['$unset'] = { lastError: 1 };
+      }
+      await RecurringInvoice.updateOne(
+        {
+          _id: schedule._id,
+          nextRunAt: originalNextRunAt,
+          active: true,
+        },
+        update,
+      );
+    }
   }
 
   return { created, schedules: schedules.length, documents };
