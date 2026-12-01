@@ -202,6 +202,16 @@ describe('google sign-in', () => {
     expect(stored?.googleId).toBeTruthy();
   });
 
+  it('does not link a different Google identity to an already linked email', async () => {
+    const email = 'linked-' + randomSuffix() + '@example.com';
+    const firstSubject = 'google-' + randomSuffix();
+    await findOrCreateGoogleUser({ subject: firstSubject, email, name: 'Linked User' });
+    await expect(
+      findOrCreateGoogleUser({ subject: 'google-' + randomSuffix(), email, name: 'Other User' }),
+    ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    const stored = await User.findOne({ email });
+    expect(stored?.googleId).toBe(firstSubject);
+  });
   it('still lets that person sign in with the password they already had', async () => {
     const email = `both-${randomSuffix()}@example.com`;
     await testApp.request().post('/api/v1/auth/register').send({
