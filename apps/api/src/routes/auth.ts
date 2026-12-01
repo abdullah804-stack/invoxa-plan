@@ -212,8 +212,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
         requested && isAllowedRedirect(config, requested) ? requested : DEFAULT_GOOGLE_REDIRECT;
 
       const nonce = randomBytes(32).toString('base64url');
-      const secureCookie =
-        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      const secureCookie = new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
       reply.header('set-cookie', googleStateCookie(nonce, 600, secureCookie));
       return reply.redirect(
         buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce)),
@@ -268,8 +267,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
           'That Google sign-in was not started in this browser. Try again.',
         );
       }
-      const secureCookie =
-        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      const secureCookie = new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
       reply.header('set-cookie', googleStateCookie('', 0, secureCookie));
       const back = new URL(redirect);
 
