@@ -509,17 +509,35 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       .request()
       .post('/api/v1/projects')
       .set(headersFor(owner))
-      .send({ name: 'Sync Project', clientId: client.body.client.id, currency: 'USD', hourlyRateMinor: 9500 });
+      .send({
+        name: 'Sync Project',
+        clientId: client.body.client.id,
+        currency: 'USD',
+        hourlyRateMinor: 9500,
+      });
     const time = await testApp
       .request()
       .post('/api/v1/time-entries')
       .set(headersFor(owner))
-      .send({ projectId: project.body.project.id, date: today(), minutes: 60, description: 'Tracked design', hourlyRateMinor: 9500 });
+      .send({
+        projectId: project.body.project.id,
+        date: today(),
+        minutes: 60,
+        description: 'Tracked design',
+        hourlyRateMinor: 9500,
+      });
     const expense = await testApp
       .request()
       .post('/api/v1/expenses')
       .set(headersFor(owner))
-      .send({ date: today(), category: 'supplies', description: 'Print materials', amount: 2000, currency: 'USD', billable: true });
+      .send({
+        date: today(),
+        category: 'supplies',
+        description: 'Print materials',
+        amount: 2000,
+        currency: 'USD',
+        billable: true,
+      });
     expect(time.status).toBe(201);
     expect(expense.status).toBe(201);
 
@@ -531,8 +549,18 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       projectId: project.body.project.id,
       currency: 'USD',
       items: [
-        { description: 'Tracked design', quantity: 1, unitPrice: 9500, timeEntryIds: [time.body.entry.id] },
-        { description: 'Materials', quantity: 1, unitPrice: 2000, expenseIds: [expense.body.expense.id] },
+        {
+          description: 'Tracked design',
+          quantity: 1,
+          unitPrice: 9500,
+          timeEntryIds: [time.body.entry.id],
+        },
+        {
+          description: 'Materials',
+          quantity: 1,
+          unitPrice: 2000,
+          expenseIds: [expense.body.expense.id],
+        },
       ],
     };
     const first = await testApp
@@ -542,14 +570,27 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       .send({ invoices: [{ document }] });
     expect(first.body.results[0].status).toBe('created');
     const documentId = first.body.results[0].document.id;
-    expect(String((await TimeEntry.findById(time.body.entry.id))?.billedDocumentId)).toBe(documentId);
-    expect(String((await Expense.findById(expense.body.expense.id))?.billedDocumentId)).toBe(documentId);
+    expect(String((await TimeEntry.findById(time.body.entry.id))?.billedDocumentId)).toBe(
+      documentId,
+    );
+    expect(String((await Expense.findById(expense.body.expense.id))?.billedDocumentId)).toBe(
+      documentId,
+    );
 
     const updated = await testApp
       .request()
       .post('/api/v1/sync/invoices')
       .set(headersFor(owner))
-      .send({ invoices: [{ document: { ...document, items: [{ description: 'Revised work', quantity: 1, unitPrice: 5000 }] } }] });
+      .send({
+        invoices: [
+          {
+            document: {
+              ...document,
+              items: [{ description: 'Revised work', quantity: 1, unitPrice: 5000 }],
+            },
+          },
+        ],
+      });
     expect(updated.body.results[0].status).toBe('updated');
     expect((await TimeEntry.findById(time.body.entry.id))?.billedDocumentId).toBeUndefined();
     expect((await Expense.findById(expense.body.expense.id))?.billedDocumentId).toBeUndefined();
