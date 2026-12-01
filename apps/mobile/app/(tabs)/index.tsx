@@ -12,8 +12,10 @@ import { ReminderSheet } from '../../src/components/ReminderSheet';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { Skeleton, SkeletonRows } from '../../src/components/Skeleton';
+import { WeekCard } from '../../src/components/WeekCard';
 import { ErrorState } from '../../src/components/States';
 import { useProfile, useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
+import { useWeekDigest } from '../../src/api/week';
 import { useSession } from '../../src/auth/SessionProvider';
 import { errorMessage } from '../../src/lib/errors';
 import { longDate, roleLabel } from '../../src/lib/labels';
@@ -303,6 +305,7 @@ export default function DashboardScreen() {
   const summary = useSummary();
   const reminders = useReminders();
   const profile = useProfile();
+  const week = useWeekDigest();
   const runRecurring = useRunRecurring();
   const ranRecurring = useRef(false);
   const [reminderTarget, setReminderTarget] = useState<ReminderTarget | null>(null);
@@ -459,6 +462,12 @@ export default function DashboardScreen() {
             <Reveal delay={140}>
               <CountsStrip counts={data.counts} />
             </Reveal>
+
+            {week.data ? (
+              <Reveal delay={160}>
+                <WeekCard digest={week.data} />
+              </Reveal>
+            ) : null}
 
             {nextPayment ? (
               <Reveal delay={180}>

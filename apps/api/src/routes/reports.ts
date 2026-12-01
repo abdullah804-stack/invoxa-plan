@@ -1,8 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  addDays,
   agingReport,
   buildStatement,
   cashFlowReport,
+  daysBetween,
   documentsCsv,
   expenseCsvQuerySchema,
   documentCsvQuerySchema,
@@ -15,6 +17,7 @@ import {
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
 import { errors } from '../errors.js';
+import { Business } from '../models/business.js';
 import { Client } from '../models/client.js';
 import { Document, type DocumentRecord } from '../models/document.js';
 import { Expense } from '../models/expense.js';
@@ -153,6 +156,80 @@ export const reportRoutes: FastifyPluginAsync<ReportRouteOptions> = async (app, 
       counts,
       dueSoon: dueSoon.slice(0, 3).map((doc) => serializeDocument(doc, today)),
       recent,
+    };
+  });
+
+  /**
+   * The Monday card: the last seven days in the business's own currency. It is
+   * deliberately plain arithmetic, not AI: the numbers must be right before the
+   * sentence describing them is written.
+   */
+  app.get('/reports/week', { preHandler: authenticateRequest }, async (request) => {
+    const context = await resolveTenant(request);
+    requireAction(context, 'reports:read');
+
+    const business = await Business.findById(context.businessId);
+    const currency = business?.defaultCurrency ?? 'USD';
+    const today = requestToday(request);
+    const from = addDays(today, -6);
+
+    const docs = await scoped(Document, context).find({ currency }, 2000);
+
+    let received = 0;
+    let billed = 0;
+    let outstanding = 0;
+    let overdueCount = 0;
+    let overdueAmount = 0;
+    let oldestDaysLate = 0;
+    let topLate: { clientName: string | null; amount: number; daysLate: number } | null = null;
+    let drafts = 0;
+
+    for (const doc of docs) {
+      if (doc.docType !== 'invoice') continue;
+      const totals = doc.totals ?? totalsFor(doc);
+
+      if (doc.status === 'draft') {
+        drafts += 1;
+        continue;
+      }
+
+      for (const payment of doc.payments ?? []) {
+        const paidDay = payment.paidAt.slice(0, 10);
+        if (paidDay >= from && paidDay <= today) received += payment.amount;
+      }
+
+      if (doc.status === 'void') continue;
+
+      if (doc.issueDate && doc.issueDate >= from && doc.issueDate <= today) {
+        billed += totals.total;
+      }
+      outstanding += Math.max(0, totals.balance);
+
+      if (shownStatusFor(doc, today) === 'overdue') {
+        const daysLate = doc.dueDate ? Math.max(0, -daysBetween(today, doc.dueDate)) : 0;
+        overdueCount += 1;
+        overdueAmount += Math.max(0, totals.balance);
+        oldestDaysLate = Math.max(oldestDaysLate, daysLate);
+        if (!topLate || totals.balance > topLate.amount) {
+          topLate = {
+            clientName: doc.clientSnapshot?.name ?? null,
+            amount: totals.balance,
+            daysLate,
+          };
+        }
+      }
+    }
+
+    return {
+      today,
+      from,
+      currency,
+      received,
+      billed,
+      outstanding,
+      overdue: { count: overdueCount, amount: overdueAmount, oldestDaysLate },
+      topLate,
+      drafts,
     };
   });
 
