@@ -165,6 +165,56 @@ describe('AI drafting', () => {
     }
   });
 
+  it('enforces the same daily allowance across a users businesses', async () => {
+    const capped = await makeApp({ geminiApiKey: 'test-gemini-key', aiDailyLimit: 1 });
+    try {
+      const account = await registerAccount(capped.request, { businessName: 'First business' });
+      const first = await capped
+        .request()
+        .post('/api/v1/ai/draft')
+        .set(headersFor(account))
+        .send({ prompt: 'Design work for Acme' });
+      expect(first.status).toBe(200);
+
+      const created = await capped
+        .request()
+        .post('/api/v1/businesses')
+        .set(headersFor(account))
+        .send({ name: 'Second business' });
+      expect(created.status).toBe(201);
+      const second = await capped
+        .request()
+        .post('/api/v1/ai/draft')
+        .set(headersFor(account, created.body.business.id))
+        .send({ prompt: 'More design work' });
+
+      expect(second.status).toBe(429);
+      expect(second.body.error.code).toBe('AI_QUOTA');
+    } finally {
+      await capped.app.close();
+    }
+  });
+
+  it('allows only one simultaneous AI request when one daily use remains', async () => {
+    const capped = await makeApp({ geminiApiKey: 'test-gemini-key', aiDailyLimit: 1 });
+    try {
+      const account = await registerAccount(capped.request(), { businessName: 'Concurrent Ltd' });
+      stubGemini(GOOD_REPLY);
+      const send = () =>
+        capped
+          .request()
+          .post('/api/v1/ai/draft')
+          .set(headersFor(account))
+          .send({ prompt: 'Design work for Acme' });
+      const responses = await Promise.all([send(), send()]);
+      expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
+      expect(responses.filter((response) => response.status === 429)).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+      await capped.app.close();
+    }
+  });
+
   it('forbids a viewer and requires a business membership', async () => {
     const viewer = await registerAccount(testApp.request, {
       businessName: 'Viewer AI Ltd',
