@@ -49,25 +49,23 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
       500,
     );
 
-    // How each client usually pays, so the list can say who is likely to be late.
-    const paid = await scoped(Document, context).find({ docType: 'invoice', status: 'paid' }, 500);
     const keyOf = (doc: { clientId?: unknown; clientSnapshot?: { name?: string } | null }) =>
       doc.clientId
         ? `id:${String(doc.clientId)}`
         : doc.clientSnapshot?.name
           ? `name:${doc.clientSnapshot.name}`
           : null;
-    const paidByClient = new Map<string, typeof paid>();
-    for (const doc of paid) {
-      const key = keyOf(doc);
-      if (!key) continue;
-      const group = paidByClient.get(key) ?? [];
-      group.push(doc);
-      paidByClient.set(key, group);
-    }
 
     const overdue: Record<string, unknown>[] = [];
     const dueSoon: Record<string, unknown>[] = [];
+    // Items waiting for their client's history, collected while the unpaid list
+    // is built so the paid query can be narrowed to exactly those clients.
+    const pending: {
+      item: Record<string, unknown>;
+      key: string | null;
+      daysLate: number;
+      balance: number;
+    }[] = [];
 
     for (const doc of documents) {
       const totals = doc.totals ?? totalsFor(doc);
@@ -80,25 +78,10 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
       if (shownStatus !== 'overdue' && shownStatus !== 'sent' && shownStatus !== 'partial')
         continue;
       const late = doc.dueDate < today;
+      const inWindow = doc.dueDate <= horizon;
+      if (!late && !inWindow) continue;
 
       const daysUntilDue = daysBetween(today, doc.dueDate);
-      const history = paidByClient.has(keyOf(doc) ?? '')
-        ? paymentHistoryFor(paidByClient.get(keyOf(doc) ?? '') ?? [])
-        : undefined;
-      const lateRisk =
-        !history || history.paidInvoices < 2
-          ? 'unknown'
-          : history.averageDaysLate >= 7
-            ? 'likely_late'
-            : history.averageDaysLate <= 2
-              ? 'usually_on_time'
-              : 'sometimes_late';
-      // Money first, then how late it is: a large invoice a week late is worth
-      // more attention than a small one a month late.
-      const priority = Math.round(
-        totals.balance * (1 + Math.min(Math.max(0, -daysUntilDue), 60) / 10),
-      );
-
       const item = {
         id: String(doc._id),
         number: doc.number ?? null,
@@ -108,15 +91,79 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
         balance: totals.balance,
         total: totals.total,
         daysUntilDue,
-        lateRisk,
-        priority,
       };
 
       if (shownStatus === 'overdue' || late) {
         overdue.push(item);
-      } else if (doc.dueDate <= horizon) {
+      } else {
         dueSoon.push(item);
       }
+      pending.push({
+        item,
+        key: keyOf(doc),
+        daysLate: Math.max(0, -daysUntilDue),
+        balance: totals.balance,
+      });
+    }
+
+    const clientIds = [
+      ...new Set(
+        pending
+          .map((entry) => entry.key)
+          .filter((key): key is string => Boolean(key?.startsWith('id:')))
+          .map((key) => key.slice(3)),
+      ),
+    ];
+    const clientNames = [
+      ...new Set(
+        pending
+          .map((entry) => entry.key)
+          .filter((key): key is string => Boolean(key?.startsWith('name:')))
+          .map((key) => key.slice(5)),
+      ),
+    ];
+
+    // Only these clients' paid invoices, never the whole collection.
+    const paid =
+      clientIds.length + clientNames.length > 0
+        ? await scoped(Document, context).find(
+            {
+              docType: 'invoice',
+              status: 'paid',
+              $or: [
+                ...(clientIds.length > 0 ? [{ clientId: { $in: clientIds } }] : []),
+                ...(clientNames.length > 0
+                  ? [{ 'clientSnapshot.name': { $in: clientNames } }]
+                  : []),
+              ],
+            },
+            400,
+          )
+        : [];
+
+    const paidByClient = new Map<string, typeof paid>();
+    for (const doc of paid) {
+      const key = keyOf(doc);
+      if (!key) continue;
+      const group = paidByClient.get(key) ?? [];
+      group.push(doc);
+      paidByClient.set(key, group);
+    }
+
+    for (const entry of pending) {
+      const history = entry.key ? paidByClient.get(entry.key) : undefined;
+      const stats = history ? paymentHistoryFor(history) : undefined;
+      entry.item['lateRisk'] =
+        !stats || stats.paidInvoices < 2
+          ? 'unknown'
+          : stats.averageDaysLate >= 7
+            ? 'likely_late'
+            : stats.averageDaysLate <= 2
+              ? 'usually_on_time'
+              : 'sometimes_late';
+      // Money first, then how late it is: a large invoice a week late is worth
+      // more attention than a small one a month late.
+      entry.item['priority'] = Math.round(entry.balance * (1 + Math.min(entry.daysLate, 60) / 10));
     }
 
     const byDueDate = (a: Record<string, unknown>, b: Record<string, unknown>) =>

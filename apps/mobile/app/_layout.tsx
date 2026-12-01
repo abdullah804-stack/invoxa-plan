@@ -108,6 +108,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="activity" />
           <Stack.Screen name="ask" />
           <Stack.Screen name="write" />
+          <Stack.Screen name="quick" />
           <Stack.Screen name="projects/index" />
           <Stack.Screen name="project/new" />
           <Stack.Screen name="project/[id]" />

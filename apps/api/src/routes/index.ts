@@ -13,6 +13,7 @@ import { clientRoutes } from './clients.js';
 import { documentRoutes } from './documents.js';
 import { expenseRoutes } from './expenses.js';
 import { healthRoutes } from './health.js';
+import { priceMemoryRoutes } from './priceMemory.js';
 import { profileRoutes } from './profile.js';
 import { recurringRoutes } from './recurring.js';
 import { reminderRoutes } from './reminders.js';
@@ -33,6 +34,7 @@ export async function registerRoutes(app: FastifyInstance, config: ApiConfig): P
       await api.register(clientRoutes, { config });
       await api.register(documentRoutes, { config });
       await api.register(savedItemRoutes, { config });
+      await api.register(priceMemoryRoutes, { config });
       await api.register(reportRoutes, { config });
       await api.register(aiRoutes, { config });
       await api.register(aiReminderRoutes, { config });
