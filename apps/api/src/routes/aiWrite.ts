@@ -99,8 +99,11 @@ export const aiWriteRoutes: FastifyPluginAsync<AiWriteRouteOptions> = async (app
             'Reply with JSON only: {"text":"..."}. Plain text, no markdown, no placeholders.',
             `Write in the language with code "${business.language ?? 'en'}".`,
             KIND_BRIEF[input.kind],
-            `Business name: ${business.name}. Sign off with it only when the text is a note to a client.`,
-            input.clientName ? `Client: ${redactPersonalData(input.clientName)}` : 'No client name was given.',
+            `Business name: ${business.name}. Sign off with it only when the text is ` +
+              'a note to a client.',
+            input.clientName
+              ? `Client: ${redactPersonalData(input.clientName)}`
+              : 'No client name was given.',
             input.projectTitle ? `Project: ${redactPersonalData(input.projectTitle)}` : '',
             'Do not invent prices, dates, discounts, guarantees or legal claims. Never mention AI.',
           ]
