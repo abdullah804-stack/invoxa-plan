@@ -53,6 +53,8 @@ const recurringRunSchema = new Schema(
     schedule: { type: Schema.Types.ObjectId, ref: 'RecurringInvoice', required: true },
     scheduledFor: { type: String, required: true },
     documentId: { type: Schema.Types.ObjectId, ref: 'Document' },
+    /** Lease timestamp lets a later cron run recover work after a crashed worker. */
+    claimedAt: { type: Date, default: Date.now },
   },
   {
     timestamps: true,
