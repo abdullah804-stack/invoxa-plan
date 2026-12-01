@@ -3,6 +3,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../src/auth/SessionProvider';
+import { exchangeGoogleCode } from '../src/api/endpoints';
 import { Button } from '../src/components/Button';
 import { Screen } from '../src/components/Screen';
 import { errorMessage } from '../src/lib/errors';
@@ -11,23 +12,23 @@ import { useTheme } from '../src/theme/ThemeProvider';
 
 /**
  * Where the browser lands after Google: the API has already created or found the
- * account and appended a session token. This screen trades it for a session and
+ * account and appended a one-time exchange code. This screen redeems it for a session and
  * goes straight into the app.
  */
 export default function AuthCallbackScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { signInWithToken } = useSession();
-  const params = useLocalSearchParams<{ token?: string; error?: string }>();
+  const params = useLocalSearchParams<{ code?: string; error?: string }>();
 
-  const token = Array.isArray(params.token) ? params.token[0] : params.token;
+  const code = Array.isArray(params.code) ? params.code[0] : params.code;
   const failed = Boolean(Array.isArray(params.error) ? params.error[0] : params.error);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
-    if (!token) {
+    if (!code) {
       setMessage(
         failed
           ? 'Google could not finish signing you in. Try again.'
@@ -38,7 +39,8 @@ export default function AuthCallbackScreen() {
 
     void (async () => {
       try {
-        await signInWithToken(token);
+        const exchanged = await exchangeGoogleCode(code);
+        await signInWithToken(exchanged.token);
         if (active) router.replace('/');
       } catch (error) {
         if (active) setMessage(errorMessage(error));
@@ -48,7 +50,7 @@ export default function AuthCallbackScreen() {
     return () => {
       active = false;
     };
-  }, [token, failed, signInWithToken, router]);
+  }, [code, failed, signInWithToken, router]);
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
