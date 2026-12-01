@@ -519,7 +519,7 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       .request()
       .post('/api/v1/expenses')
       .set(headersFor(owner))
-      .send({ date: today(), category: 'materials', description: 'Print materials', amount: 2000, currency: 'USD', billable: true });
+      .send({ date: today(), category: 'supplies', description: 'Print materials', amount: 2000, currency: 'USD', billable: true });
     expect(time.status).toBe(201);
     expect(expense.status).toBe(201);
 
