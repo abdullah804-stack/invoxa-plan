@@ -239,123 +239,84 @@ async function referencedExpenses(
   return ids;
 }
 
-async function setExpenseBilling(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
-  if (ids.length > 0) {
-    const claimed = await Expense.updateMany(
-      {
-        business: doc.business,
-        _id: { $in: ids },
-        $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
-      },
-      { $set: { billedDocumentId: doc._id } },
-    );
-    if (claimed.matchedCount !== ids.length) {
-      await Expense.updateMany(
-        { business: doc.business, billedDocumentId: doc._id, _id: { $in: ids } },
-        { $unset: { billedDocumentId: 1 } },
+async function setDocumentBilling(
+  doc: DocumentDocument,
+  expenseIds: Types.ObjectId[],
+  timeEntryIds: Types.ObjectId[],
+): Promise<void> {
+  try {
+    if (expenseIds.length > 0) {
+      const claimed = await Expense.updateMany(
+        {
+          business: doc.business,
+          _id: { $in: expenseIds },
+          $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+        },
+        { $set: { billedDocumentId: doc._id } },
       );
-      doc.items = (doc.items ?? []).map((item) => ({
-        ...(item.toObject?.() ?? item),
-        expenseIds: (item.expenseIds ?? []).filter(
-          (id) => !ids.some((claimedId) => String(claimedId) === id),
-        ),
-      })) as typeof doc.items;
-      applyTotals(doc);
-      await doc.save();
-      throw errors.conflict(
-        'One or more expenses were attached to another invoice. Refresh and try again.',
+      if (claimed.matchedCount !== expenseIds.length) {
+        throw errors.conflict('One or more expenses were attached to another invoice.');
+      }
+    }
+
+    if (timeEntryIds.length > 0) {
+      const claimed = await TimeEntry.updateMany(
+        {
+          business: doc.business,
+          _id: { $in: timeEntryIds },
+          billable: true,
+          $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+        },
+        { $set: { billedDocumentId: doc._id } },
       );
+      if (claimed.matchedCount !== timeEntryIds.length) {
+        throw errors.conflict('Some time entries were billed by another request.');
+      }
     }
-  }
-  await Expense.updateMany(
-    {
-      business: doc.business,
-      billedDocumentId: doc._id,
-      ...(ids.length > 0 ? { _id: { $nin: ids } } : {}),
-    },
-    { $unset: { billedDocumentId: 1 } },
-  );
-}
-
-async function referencedTimeEntries(
-  projectId: Types.ObjectId | undefined,
-  currency: string,
-  items: DocumentDocument['items'],
-  context: Awaited<ReturnType<typeof resolveTenant>>,
-  docId: string,
-): Promise<Types.ObjectId[]> {
-  const ids = [...new Set((items ?? []).flatMap((item) => item.timeEntryIds ?? []))];
-  if (ids.length === 0) return [];
-  if (!projectId) {
-    throw errors.validation([], 'Tracked time must belong to a project on this invoice.');
-  }
-
-  const entries = (await scoped(TimeEntry, context).find(
-    { _id: { $in: ids } },
-    ids.length,
-  )) as unknown as Array<{
-    _id: Types.ObjectId;
-    projectId: Types.ObjectId;
-    billable?: boolean;
-    currency: string;
-    billedDocumentId?: Types.ObjectId | null;
-  }>;
-  if (entries.length !== ids.length) {
-    throw errors.notFound('One or more tracked time entries could not be found.');
-  }
-
-  for (const entry of entries) {
-    if (!entry.billable) throw errors.validation([], 'Only billable time can go on an invoice.');
-    if (String(entry.projectId) !== String(projectId)) {
-      throw errors.validation([], 'Tracked time belongs to another project.');
-    }
-    if (entry.currency !== currency) {
-      throw errors.validation([], `Tracked time is in ${entry.currency}.`);
-    }
-    if (entry.billedDocumentId && String(entry.billedDocumentId) !== docId) {
-      throw errors.conflict('That time entry is already on another invoice.');
-    }
-  }
-  return entries.map((entry) => entry._id);
-}
-
-async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
-  if (ids.length > 0) {
-    const claimed = await TimeEntry.updateMany(
-      {
-        business: doc.business,
-        _id: { $in: ids },
-        billable: true,
-        $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
-      },
-      { $set: { billedDocumentId: doc._id } },
-    );
-    if (claimed.matchedCount !== ids.length) {
-      await TimeEntry.updateMany(
+  } catch (error) {
+    // The document has already been saved. Remove all its billing references
+    // and release every linked resource so a failed request cannot leave a
+    // partially billed invoice behind.
+    await Promise.all([
+      Expense.updateMany(
         { business: doc.business, billedDocumentId: doc._id },
         { $unset: { billedDocumentId: 1 } },
-      );
-      const idSet = new Set(ids.map(String));
-      doc.items = (doc.items ?? []).map((item) => ({
-        ...(item.toObject?.() ?? item),
-        timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !idSet.has(id)),
-      })) as typeof doc.items;
-      applyTotals(doc);
-      await doc.save();
-      throw errors.conflict(
-        'Some time entries were billed by another request. Refresh and try again.',
-      );
-    }
+      ),
+      TimeEntry.updateMany(
+        { business: doc.business, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      ),
+    ]);
+    const expenseSet = new Set(expenseIds.map(String));
+    const timeSet = new Set(timeEntryIds.map(String));
+    doc.items = (doc.items ?? []).map((item) => ({
+      ...(item.toObject?.() ?? item),
+      expenseIds: (item.expenseIds ?? []).filter((id) => !expenseSet.has(id)),
+      timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !timeSet.has(id)),
+    })) as typeof doc.items;
+    applyTotals(doc);
+    await doc.save();
+    throw error;
   }
 
-  await TimeEntry.updateMany(
-    {
-      business: doc.business,
-      billedDocumentId: doc._id,
-      ...(ids.length > 0 ? { _id: { $nin: ids } } : {}),
-    },
-    { $unset: { billedDocumentId: 1 } },
-  );
+  await Promise.all([
+    Expense.updateMany(
+      {
+        business: doc.business,
+        billedDocumentId: doc._id,
+        ...(expenseIds.length > 0 ? { _id: { $nin: expenseIds } } : {}),
+      },
+      { $unset: { billedDocumentId: 1 } },
+    ),
+    TimeEntry.updateMany(
+      {
+        business: doc.business,
+        billedDocumentId: doc._id,
+        ...(timeEntryIds.length > 0 ? { _id: { $nin: timeEntryIds } } : {}),
+      },
+      { $unset: { billedDocumentId: 1 } },
+    ),
+  ]);
 }
 
 export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (app, { config }) => {
@@ -605,8 +566,7 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
     );
     applyTotals(doc);
     await doc.save();
-    await markTimeBilled(doc, timeEntryIds);
-    await setExpenseBilling(doc, expenseIds);
+    await setDocumentBilling(doc, expenseIds, timeEntryIds);
 
     await logActivity(context, {
       type: 'document.created',
@@ -738,8 +698,7 @@ export const documentRoutes: FastifyPluginAsync<DocumentRouteOptions> = async (a
     assertDates(doc.issueDate ?? undefined, doc.dueDate ?? undefined);
     applyTotals(doc);
     await doc.save();
-    await markTimeBilled(doc, timeEntryIds);
-    await setExpenseBilling(doc, expenseIds);
+    await setDocumentBilling(doc, expenseIds, timeEntryIds);
 
     return { document: serializeDocument(doc, requestToday(request)) };
   });
