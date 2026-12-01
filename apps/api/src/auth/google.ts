@@ -53,7 +53,11 @@ export function googleRedirectUri(config: ApiConfig): string {
  * so it cannot be swapped for someone else's address on the way.
  */
 export function signGoogleState(redirect: string, secret: string, nonce?: string): string {
-  return jwt.sign({ redirect, ...(nonce ? { nonce } : {}) }, secret, { expiresIn: STATE_TTL_SECONDS });
+  return jwt.sign(
+    { redirect, ...(nonce ? { nonce } : {}) },
+    secret,
+    { expiresIn: STATE_TTL_SECONDS },
+  );
 }
 
 export function verifyGoogleStateNonce(state: string, secret: string): string {
