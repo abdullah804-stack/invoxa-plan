@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { Types, type HydratedDocument } from 'mongoose';
 import {
   addDays,
@@ -442,7 +443,7 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
 
     const doc = new Document({
       business: new Types.ObjectId(context.businessId),
-      clientUuid: `time-${String(project._id)}-${Date.now()}`,
+      clientUuid: `time-${String(project._id)}-${randomUUID()}`,
       docType: 'invoice',
       status: 'draft',
       number: null,
@@ -527,12 +528,20 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       throw errors.conflict('A timer is already running. Stop it first.');
     }
 
-    const timer = (await scoped(Timer, context).create({
-      user: new Types.ObjectId(context.userId),
-      projectId: project._id,
-      ...(input.description ? { description: input.description } : {}),
-      startedAt: new Date(),
-    })) as unknown as TimerDocument;
+    let timer: TimerDocument;
+    try {
+      timer = (await scoped(Timer, context).create({
+        user: new Types.ObjectId(context.userId),
+        projectId: project._id,
+        ...(input.description ? { description: input.description } : {}),
+        startedAt: new Date(),
+      })) as unknown as TimerDocument;
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000) {
+        throw errors.conflict('A timer is already running. Stop it first.');
+      }
+      throw error;
+    }
 
     return reply.code(201).send({ timer: serializeTimer(timer, project) });
   });
