@@ -89,6 +89,7 @@ describe('google sign-in', () => {
     expect(verifyGoogleState(state, TEST_JWT_SECRET)).toBe('invoxa://auth');
 
     expect(isAllowedRedirect(testApp.config, 'invoxa://auth')).toBe(true);
+    expect(isAllowedRedirect(testApp.config, 'invoxa://untrusted')).toBe(false);
     expect(isAllowedRedirect(testApp.config, 'http://localhost:8081/auth')).toBe(true);
     expect(isAllowedRedirect(testApp.config, 'https://evil.example.com')).toBe(false);
     expect(isAllowedRedirect(testApp.config, 'not a url')).toBe(false);
