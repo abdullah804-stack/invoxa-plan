@@ -306,6 +306,8 @@ export interface Summary {
   recent: DocumentRecord[];
 }
 
+export type LateRisk = 'unknown' | 'usually_on_time' | 'sometimes_late' | 'likely_late';
+
 export interface ReminderItem {
   id: string;
   number: string | null;
@@ -315,6 +317,10 @@ export interface ReminderItem {
   balance: number;
   total: number;
   daysUntilDue: number;
+  /** How this client has paid before, from their fully paid invoices. */
+  lateRisk: LateRisk;
+  /** Money at stake, weighted by lateness: the order to chase in. */
+  priority: number;
 }
 
 export interface ReminderSettings {

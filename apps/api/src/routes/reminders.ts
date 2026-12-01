@@ -5,6 +5,7 @@ import { authenticate } from '../auth/authenticate.js';
 import { Business } from '../models/business.js';
 import { Document } from '../models/document.js';
 import { shownStatusFor, requestToday, totalsFor } from '../services/documents.js';
+import { paymentHistoryFor } from '../services/reminderWriter.js';
 import { scoped } from '../scoped.js';
 import { requireAction, resolveTenant } from '../tenant.js';
 
@@ -48,6 +49,23 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
       500,
     );
 
+    // How each client usually pays, so the list can say who is likely to be late.
+    const paid = await scoped(Document, context).find({ docType: 'invoice', status: 'paid' }, 500);
+    const keyOf = (doc: { clientId?: unknown; clientSnapshot?: { name?: string } | null }) =>
+      doc.clientId
+        ? `id:${String(doc.clientId)}`
+        : doc.clientSnapshot?.name
+          ? `name:${doc.clientSnapshot.name}`
+          : null;
+    const paidByClient = new Map<string, typeof paid>();
+    for (const doc of paid) {
+      const key = keyOf(doc);
+      if (!key) continue;
+      const group = paidByClient.get(key) ?? [];
+      group.push(doc);
+      paidByClient.set(key, group);
+    }
+
     const overdue: Record<string, unknown>[] = [];
     const dueSoon: Record<string, unknown>[] = [];
 
@@ -63,6 +81,24 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
         continue;
       const late = doc.dueDate < today;
 
+      const daysUntilDue = daysBetween(today, doc.dueDate);
+      const history = paidByClient.has(keyOf(doc) ?? '')
+        ? paymentHistoryFor(paidByClient.get(keyOf(doc) ?? '') ?? [])
+        : undefined;
+      const lateRisk =
+        !history || history.paidInvoices < 2
+          ? 'unknown'
+          : history.averageDaysLate >= 7
+            ? 'likely_late'
+            : history.averageDaysLate <= 2
+              ? 'usually_on_time'
+              : 'sometimes_late';
+      // Money first, then how late it is: a large invoice a week late is worth
+      // more attention than a small one a month late.
+      const priority = Math.round(
+        totals.balance * (1 + Math.min(Math.max(0, -daysUntilDue), 60) / 10),
+      );
+
       const item = {
         id: String(doc._id),
         number: doc.number ?? null,
@@ -71,7 +107,9 @@ export const reminderRoutes: FastifyPluginAsync<ReminderRouteOptions> = async (a
         currency: doc.currency,
         balance: totals.balance,
         total: totals.total,
-        daysUntilDue: daysBetween(today, doc.dueDate),
+        daysUntilDue,
+        lateRisk,
+        priority,
       };
 
       if (shownStatus === 'overdue' || late) {

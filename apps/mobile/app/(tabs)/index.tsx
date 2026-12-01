@@ -19,7 +19,13 @@ import { errorMessage } from '../../src/lib/errors';
 import { longDate, roleLabel } from '../../src/lib/labels';
 import { fonts, radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import type { CurrencySummary, ReminderList, Summary } from '../../src/api/types';
+import type {
+  CurrencySummary,
+  LateRisk,
+  ReminderItem,
+  ReminderList,
+  Summary,
+} from '../../src/api/types';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -77,6 +83,97 @@ type NextPayment = {
   dueDate: string;
   daysLeft: number;
 };
+
+type ReminderTarget = {
+  id: string;
+  clientName: string | null;
+  number: string | null;
+  amount: number;
+  currency: string;
+  dueDate: string | null;
+  daysUntilDue: number;
+};
+
+const RISK_LABELS: Record<LateRisk, string> = {
+  unknown: '',
+  usually_on_time: 'Pays on time',
+  sometimes_late: 'Sometimes late',
+  likely_late: 'Often late',
+};
+
+/** Short enough to survive a 320pt row: "12d late", "Tomorrow", "5d left". */
+function shortTiming(daysUntilDue: number): string {
+  if (daysUntilDue === 0) return 'Due today';
+  if (daysUntilDue === 1) return 'Tomorrow';
+  if (daysUntilDue > 1) return `${daysUntilDue}d left`;
+  return `${Math.abs(daysUntilDue)}d late`;
+}
+
+/**
+ * The money list: biggest amount first, weighted by how late it is. Only three
+ * rows, because the point is to make the next call obvious, not to be a ledger.
+ */
+function chaseFor(reminders?: ReminderList): ReminderItem[] {
+  if (!reminders) return [];
+  return [...reminders.overdue, ...reminders.dueSoon]
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, 3);
+}
+
+function ChaseRow({
+  item,
+  onOpen,
+  onRemind,
+}: {
+  item: ReminderItem;
+  onOpen: () => void;
+  onRemind: () => void;
+}) {
+  const { colors } = useTheme();
+  const risk = RISK_LABELS[item.lateRisk];
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.number ?? 'Invoice'} for ${
+        item.clientName ?? 'no client'
+      }, ${formatMoney(item.balance, item.currency)}, ${daysLabel(item.daysUntilDue)}${risk ? `, ${risk}` : ''}`}
+      onPress={onOpen}
+      style={({ pressed }) => (pressed ? styles.pressed : null)}
+    >
+      <View style={styles.chaseRow}>
+        <Monogram name={item.clientName ?? 'No client'} size={32} tone="soft" />
+        <View style={styles.chaseText}>
+          <Text style={[styles.chaseName, { color: colors.text }]} numberOfLines={1}>
+            {item.clientName ?? 'No client'}
+          </Text>
+          <Text style={[styles.note, { color: colors.textMuted }]} numberOfLines={1}>
+            {[shortTiming(item.daysUntilDue), risk].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <View style={styles.chaseRight}>
+          <Text style={[styles.chaseAmount, { color: colors.text }]} numberOfLines={1}>
+            {formatMoney(item.balance, item.currency)}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Send ${item.clientName ?? 'the client'} a reminder`}
+            onPress={onRemind}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.remindSmall,
+              { backgroundColor: colors.inverse },
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Ionicons name="paper-plane-outline" size={11} color={colors.onInverse} />
+            <Text style={[styles.remindSmallLabel, { color: colors.onInverse }]}>Remind</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
 
 function daysLabel(daysLeft: number): string {
   if (daysLeft < -1) return `${Math.abs(daysLeft)} days overdue`;
@@ -208,7 +305,7 @@ export default function DashboardScreen() {
   const profile = useProfile();
   const runRecurring = useRunRecurring();
   const ranRecurring = useRef(false);
-  const [reminderOpen, setReminderOpen] = useState(false);
+  const [reminderTarget, setReminderTarget] = useState<ReminderTarget | null>(null);
 
   useEffect(() => {
     if (ranRecurring.current || !activeRole || !can(activeRole, 'drafts:create')) return;
@@ -228,6 +325,7 @@ export default function DashboardScreen() {
   const canCreate = activeRole ? can(activeRole, 'drafts:create') : false;
   const canUseAi = activeRole ? can(activeRole, 'ai:use') : false;
   const nextPayment = nextPaymentFor(summary.data, reminders.data);
+  const chase = chaseFor(reminders.data);
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -294,31 +392,6 @@ export default function DashboardScreen() {
             </View>
           </View>
         </Reveal>
-
-        {reminders.data && reminders.data.counts.overdue + reminders.data.counts.dueSoon > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open invoices that need a reminder"
-            onPress={() => router.push('/invoices')}
-          >
-            <View
-              style={[
-                styles.reminderCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <IconTile name="notifications-outline" size={36} />
-              <View style={styles.reminderText}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Needs a nudge</Text>
-                <Text style={[styles.note, { color: colors.textMuted }]} numberOfLines={2}>
-                  {reminders.data.counts.overdue} overdue · {reminders.data.counts.dueSoon} due soon
-                  {reminders.data.settings.enabled ? ' · reminders on this phone' : ''}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-            </View>
-          </Pressable>
-        ) : null}
 
         {summary.isLoading ? (
           <View style={styles.loading}>
@@ -465,7 +538,17 @@ export default function DashboardScreen() {
                         accessibilityLabel={`Send ${
                           nextPayment.clientName ?? 'the client'
                         } a reminder about ${nextPayment.number ?? 'this invoice'}`}
-                        onPress={() => setReminderOpen(true)}
+                        onPress={() =>
+                          setReminderTarget({
+                            id: nextPayment.id,
+                            clientName: nextPayment.clientName,
+                            number: nextPayment.number,
+                            amount: nextPayment.amount,
+                            currency: nextPayment.currency,
+                            dueDate: nextPayment.dueDate,
+                            daysUntilDue: nextPayment.daysLeft,
+                          })
+                        }
                         style={({ pressed }) => [
                           styles.remind,
                           { backgroundColor: colors.inverse },
@@ -481,6 +564,48 @@ export default function DashboardScreen() {
                   </View>
                 </Pressable>
               </Reveal>
+            ) : null}
+
+            {chase.length > 0 ? (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: colors.text }]}>Chase today</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="See all invoices"
+                    onPress={() => router.push('/invoices')}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.seeAll, { color: colors.textMuted }]}>See all</Text>
+                  </Pressable>
+                </View>
+                <Card style={styles.listCard}>
+                  {chase.map((item, index) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        index > 0 ? [styles.separator, { borderTopColor: colors.border }] : null,
+                      ]}
+                    >
+                      <ChaseRow
+                        item={item}
+                        onOpen={() => router.push(`/document/${item.id}`)}
+                        onRemind={() =>
+                          setReminderTarget({
+                            id: item.id,
+                            clientName: item.clientName,
+                            number: item.number,
+                            amount: item.balance,
+                            currency: item.currency,
+                            dueDate: item.dueDate,
+                            daysUntilDue: item.daysUntilDue,
+                          })
+                        }
+                      />
+                    </View>
+                  ))}
+                </Card>
+              </View>
             ) : null}
 
             {data.dueSoon.length > 0 ? (
@@ -549,21 +674,19 @@ export default function DashboardScreen() {
         )}
       </ScrollView>
 
-      {nextPayment ? (
-        <ReminderSheet
-          visible={reminderOpen}
-          onClose={() => setReminderOpen(false)}
-          documentId={nextPayment.id}
-          clientName={nextPayment.clientName}
-          number={nextPayment.number}
-          amount={nextPayment.amount}
-          currency={nextPayment.currency}
-          dueDate={nextPayment.dueDate}
-          daysUntilDue={nextPayment.daysLeft}
-          businessName={profile.data?.business.name ?? businessName}
-          language={profile.data?.business.language}
-        />
-      ) : null}
+      <ReminderSheet
+        visible={reminderTarget !== null}
+        onClose={() => setReminderTarget(null)}
+        documentId={reminderTarget?.id ?? ''}
+        clientName={reminderTarget?.clientName ?? null}
+        number={reminderTarget?.number ?? null}
+        amount={reminderTarget?.amount ?? 0}
+        currency={reminderTarget?.currency ?? 'USD'}
+        dueDate={reminderTarget?.dueDate ?? null}
+        daysUntilDue={reminderTarget?.daysUntilDue ?? 0}
+        businessName={profile.data?.business.name ?? businessName}
+        language={profile.data?.business.language}
+      />
     </Screen>
   );
 }
@@ -745,17 +868,42 @@ const styles = StyleSheet.create({
   startStep: {
     ...typeScale.body,
   },
-  reminderCard: {
+  chase: {
+    gap: spacing.sm,
+  },
+  chaseRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
   },
-  reminderText: {
+  chaseText: {
     flex: 1,
     gap: 2,
+  },
+  chaseName: {
+    ...typeScale.bodyStrong,
+  },
+  chaseRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  chaseAmount: {
+    ...typeScale.bodyStrong,
+  },
+  remindSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 24,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+  },
+  remindSmallLabel: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 11,
+    lineHeight: 14,
   },
   section: {
     gap: spacing.sm,

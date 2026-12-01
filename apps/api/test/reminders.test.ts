@@ -17,7 +17,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 async function issuedInvoice(
   testApp: TestApp,
   account: TestAccount,
-  options: { issueDate: string; dueDate: string; description?: string },
+  options: {
+    issueDate: string;
+    dueDate: string;
+    description?: string;
+    amount?: number;
+    clientName?: string;
+  },
 ): Promise<string> {
   const draft = await testApp
     .request()
@@ -26,10 +32,17 @@ async function issuedInvoice(
     .send({
       clientUuid: `rem-${Math.random().toString(36).slice(2, 10)}-fixture`,
       docType: 'invoice',
-      items: [{ description: options.description ?? 'Retainer', quantity: 1, unitPrice: 30000 }],
+      items: [
+        {
+          description: options.description ?? 'Retainer',
+          quantity: 1,
+          unitPrice: options.amount ?? 30000,
+        },
+      ],
       currency: 'USD',
       issueDate: options.issueDate,
       dueDate: options.dueDate,
+      ...(options.clientName ? { clientSnapshot: { name: options.clientName } } : {}),
     });
   const id = draft.body.document.id as string;
 
@@ -156,5 +169,46 @@ describe('reminders', () => {
 
     const own = await testApp.request().get('/api/v1/reminders').set(headersFor(viewer));
     expect(own.status).toBe(200);
+  });
+
+  it('ranks the money list and flags a client who pays late', async () => {
+    // Two invoices for Acme, both paid nine days after they were due.
+    for (const daysAgo of [40, 30]) {
+      const paid = await issuedInvoice(testApp, owner, {
+        issueDate: addDays(today(), -50),
+        dueDate: addDays(today(), -daysAgo),
+        clientName: 'Acme',
+      });
+      await testApp
+        .request()
+        .post(`/api/v1/invoices/${paid}/payments`)
+        .set(headersFor(owner))
+        .send({ amount: 30000, method: 'cash', paidAt: addDays(today(), -daysAgo + 9) });
+    }
+
+    const big = await issuedInvoice(testApp, owner, {
+      issueDate: addDays(today(), -20),
+      dueDate: addDays(today(), -3),
+      amount: 100000,
+      clientName: 'Acme',
+    });
+    const old = await issuedInvoice(testApp, owner, {
+      issueDate: addDays(today(), -60),
+      dueDate: addDays(today(), -30),
+      amount: 30000,
+      clientName: 'Other Co',
+    });
+
+    const response = await testApp.request().get('/api/v1/reminders').set(headersFor(owner));
+    expect(response.status).toBe(200);
+
+    const items = [...response.body.overdue, ...response.body.dueSoon];
+    const bigItem = items.find((item: { id: string }) => item.id === big);
+    const oldItem = items.find((item: { id: string }) => item.id === old);
+
+    // The larger invoice wins despite being less late: money first, then days.
+    expect(bigItem.priority).toBeGreaterThan(oldItem.priority);
+    expect(bigItem.lateRisk).toBe('likely_late');
+    expect(oldItem.lateRisk).toBe('unknown');
   });
 });
