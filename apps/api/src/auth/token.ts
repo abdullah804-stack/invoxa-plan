@@ -35,15 +35,16 @@ export function bearerToken(request: FastifyRequest): string | null {
 }
 
 /**
- * Rate-limit bucketing only: decodes the subject without verifying the
- * signature. Never used to authorise a request.
+ * Use a verified subject for per-user rate limits. An invalid or forged token
+ * must fall back to the request IP rather than choosing its own rate bucket.
  */
-export function bucketKey(request: FastifyRequest): string {
+export function bucketKey(request: FastifyRequest, secret: string): string {
   const token = bearerToken(request);
   if (token) {
-    const decoded = jwt.decode(token);
-    if (decoded && typeof decoded === 'object' && typeof decoded.sub === 'string') {
-      return `user:${decoded.sub}`;
+    try {
+      return `user:${verifyToken(token, secret).sub}`;
+    } catch {
+      // Invalid tokens are unauthenticated traffic and share the IP bucket.
     }
   }
   return `ip:${request.ip}`;
