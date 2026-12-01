@@ -268,7 +268,8 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
           'That Google sign-in was not started in this browser. Try again.',
         );
       }
-      const secureCookie = new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      const secureCookie =
+        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
       reply.header('set-cookie', googleStateCookie('', 0, secureCookie));
       const back = new URL(redirect);
 

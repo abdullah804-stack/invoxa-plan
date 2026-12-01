@@ -505,39 +505,27 @@ describe('week 17: reports, exports, receipts, QR, refine and offline sync', () 
       .post('/api/v1/clients')
       .set(headersFor(owner))
       .send({ name: 'Sync Client' });
-    const project = await testApp
-      .request()
-      .post('/api/v1/projects')
-      .set(headersFor(owner))
-      .send({
-        name: 'Sync Project',
-        clientId: client.body.client.id,
-        currency: 'USD',
-        hourlyRateMinor: 9500,
-      });
-    const time = await testApp
-      .request()
-      .post('/api/v1/time-entries')
-      .set(headersFor(owner))
-      .send({
-        projectId: project.body.project.id,
-        date: today(),
-        minutes: 60,
-        description: 'Tracked design',
-        hourlyRateMinor: 9500,
-      });
-    const expense = await testApp
-      .request()
-      .post('/api/v1/expenses')
-      .set(headersFor(owner))
-      .send({
-        date: today(),
-        category: 'supplies',
-        description: 'Print materials',
-        amount: 2000,
-        currency: 'USD',
-        billable: true,
-      });
+    const project = await testApp.request().post('/api/v1/projects').set(headersFor(owner)).send({
+      name: 'Sync Project',
+      clientId: client.body.client.id,
+      currency: 'USD',
+      hourlyRateMinor: 9500,
+    });
+    const time = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send({
+      projectId: project.body.project.id,
+      date: today(),
+      minutes: 60,
+      description: 'Tracked design',
+      hourlyRateMinor: 9500,
+    });
+    const expense = await testApp.request().post('/api/v1/expenses').set(headersFor(owner)).send({
+      date: today(),
+      category: 'supplies',
+      description: 'Print materials',
+      amount: 2000,
+      currency: 'USD',
+      billable: true,
+    });
     expect(time.status).toBe(201);
     expect(expense.status).toBe(201);
 

@@ -43,18 +43,18 @@ export function AiConsentCard({ onAccept }: { onAccept: () => void }) {
     <Card style={styles.card}>
       <Text style={[styles.title, { color: colors.text }]}>Before you start</Text>
       <Text style={[styles.body, { color: colors.textMuted }]}>
-        Information you enter for an AI action is sent through Invoxa's server to the
-        configured provider (Google Gemini, Groq or DeepSeek). Providers may process prompts
-        under their own terms; on some free tiers, prompts may be used to improve their products.
-        Drafting and text refinement send the text you submit (with detected email addresses and
-        web links removed), plus limited settings such as currency, tax mode and language.
-        Receipt scanning sends the receipt image to Google Gemini; text visible on the receipt may
-        include names, addresses, phone numbers or payment details. Voice transcription sends
-        your recording to Gemini or Groq. Ask your books may send your question, with emails and
-        links removed, to classify it. AI writing and reminders may send the business name.
-        A reminder also sends the client's name, invoice number, outstanding amount, due date and
-        a summary of payment history. Do not submit information you are not authorised to share.
-        AI output is a suggestion. Review every amount, date and statement before using it.
+        Information you enter for an AI action is sent through Invoxa's server to the configured
+        provider (Google Gemini, Groq or DeepSeek). Providers may process prompts under their own
+        terms; on some free tiers, prompts may be used to improve their products. Drafting and text
+        refinement send the text you submit (with detected email addresses and web links removed),
+        plus limited settings such as currency, tax mode and language. Receipt scanning sends the
+        receipt image to Google Gemini; text visible on the receipt may include names, addresses,
+        phone numbers or payment details. Voice transcription sends your recording to Gemini or
+        Groq. Ask your books may send your question, with emails and links removed, to classify it.
+        AI writing and reminders may send the business name. A reminder also sends the client's
+        name, invoice number, outstanding amount, due date and a summary of payment history. Do not
+        submit information you are not authorised to share. AI output is a suggestion. Review every
+        amount, date and statement before using it.
       </Text>
       <Button title="I understand — continue" onPress={onAccept} />
     </Card>

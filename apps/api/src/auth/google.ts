@@ -55,11 +55,9 @@ export function googleRedirectUri(config: ApiConfig): string {
  * so it cannot be swapped for someone else's address on the way.
  */
 export function signGoogleState(redirect: string, secret: string, nonce?: string): string {
-  return jwt.sign(
-    { redirect, ...(nonce ? { nonce } : {}) },
-    secret,
-    { expiresIn: STATE_TTL_SECONDS },
-  );
+  return jwt.sign({ redirect, ...(nonce ? { nonce } : {}) }, secret, {
+    expiresIn: STATE_TTL_SECONDS,
+  });
 }
 
 export function verifyGoogleStateNonce(state: string, secret: string): string {
@@ -103,11 +101,7 @@ export function isAllowedRedirect(config: ApiConfig, value: string): boolean {
   }
 }
 
-export function buildGoogleAuthorizeUrl(
-  config: ApiConfig,
-  state: string,
-  nonce?: string,
-): string {
+export function buildGoogleAuthorizeUrl(config: ApiConfig, state: string, nonce?: string): string {
   const url = new URL(AUTHORIZE_ENDPOINT);
   url.searchParams.set('client_id', config.googleClientId ?? '');
   url.searchParams.set('redirect_uri', googleRedirectUri(config));
@@ -179,9 +173,7 @@ async function fetchGoogleSigningKeys(): Promise<GoogleSigningKey[]> {
   const cacheControl = response.headers.get('cache-control') ?? '';
   const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] ?? 0);
   const ttl =
-    maxAge > 0
-      ? Math.min(maxAge * 1000, 6 * 60 * 60 * 1000)
-      : GOOGLE_CERTS_FALLBACK_TTL_MS;
+    maxAge > 0 ? Math.min(maxAge * 1000, 6 * 60 * 60 * 1000) : GOOGLE_CERTS_FALLBACK_TTL_MS;
   googleSigningKeys = { keys, expiresAt: Date.now() + ttl };
   return keys;
 }

@@ -379,8 +379,7 @@ describe('projects and tracked time', () => {
       { $set: { startedAt: new Date(Date.now() - 120_000) } },
     );
 
-    const stop = () =>
-      testApp.request().post('/api/v1/timer/stop').set(headersFor(owner)).send({});
+    const stop = () => testApp.request().post('/api/v1/timer/stop').set(headersFor(owner)).send({});
     const responses = await Promise.all([stop(), stop()]);
     expect(responses.some((response) => response.status === 200)).toBe(true);
     expect(responses.every((response) => [200, 409].includes(response.status))).toBe(true);
@@ -399,11 +398,7 @@ describe('projects and tracked time', () => {
     await addTime(testApp, owner, project.id, { minutes: 45 });
 
     const bill = () =>
-      testApp
-        .request()
-        .post(`/api/v1/projects/${project.id}/bill`)
-        .set(headersFor(owner))
-        .send({});
+      testApp.request().post(`/api/v1/projects/${project.id}/bill`).set(headersFor(owner)).send({});
     const responses = await Promise.all([bill(), bill()]);
     expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
     expect(responses.every((response) => [200, 400, 409].includes(response.status))).toBe(true);

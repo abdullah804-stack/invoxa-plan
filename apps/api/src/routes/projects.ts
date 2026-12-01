@@ -20,12 +20,7 @@ import { errors } from '../errors.js';
 import { Business } from '../models/business.js';
 import { Client } from '../models/client.js';
 import { Document, type DocumentRecord } from '../models/document.js';
-import {
-  Project,
-  TimeEntry,
-  type ProjectRecord,
-  type TimeEntryRecord,
-} from '../models/project.js';
+import { Project, TimeEntry, type ProjectRecord, type TimeEntryRecord } from '../models/project.js';
 import { Timer } from '../models/timer.js';
 import {
   applyTotals,

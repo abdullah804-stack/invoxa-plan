@@ -61,10 +61,7 @@ export async function takeAiUse(
   return {
     used: usage.count,
     refund: async () => {
-      await AiDailyUsage.updateOne(
-        { _id: usage._id, count: { $gt: 0 } },
-        { $inc: { count: -1 } },
-      );
+      await AiDailyUsage.updateOne({ _id: usage._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
     },
   };
 }
