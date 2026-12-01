@@ -13,6 +13,7 @@ import {
   isAllowedRedirect,
   signGoogleState,
   verifyGoogleState,
+  verifyGoogleStateNonce,
 } from '../auth/google.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/token.js';
@@ -173,6 +174,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
     // Memberships in other people's businesses just go; their data stays.
     await Membership.deleteMany({ userId: user._id });
     await AiDailyUsage.deleteMany({ user: user._id });
+    await GoogleAuthCode.deleteMany({ userId: user._id });
     await User.deleteOne({ _id: user._id });
 
     return reply.code(204).send();
@@ -196,8 +198,13 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       const redirect =
         requested && isAllowedRedirect(config, requested) ? requested : DEFAULT_GOOGLE_REDIRECT;
 
+      const nonce = randomBytes(32).toString('base64url');
+      reply.header(
+        'set-cookie',
+        `invoxa_google_state=${nonce}; Path=/api/v1/auth/google; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+      );
       return reply.redirect(
-        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret)),
+        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce)),
       );
     },
   );
@@ -237,6 +244,20 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       }
 
       const redirect = verifyGoogleState(state, config.jwtSecret);
+      const expectedNonce = verifyGoogleStateNonce(state, config.jwtSecret);
+      const cookieHeader = request.headers.cookie ?? '';
+      const cookieNonce = cookieHeader
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('invoxa_google_state='))
+        ?.slice('invoxa_google_state='.length);
+      if (!cookieNonce || cookieNonce !== expectedNonce) {
+        throw errors.unauthenticated('That Google sign-in was not started in this browser. Try again.');
+      }
+      reply.header(
+        'set-cookie',
+        'invoxa_google_state=; Path=/api/v1/auth/google; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
+      );
       const back = new URL(redirect);
 
       try {
