@@ -7,7 +7,7 @@ import { authenticate } from '../auth/authenticate.js';
 import { Client } from '../models/client.js';
 import { Document } from '../models/document.js';
 import { Expense } from '../models/expense.js';
-import { Project } from '../models/project.js';
+import { Project, TimeEntry } from '../models/project.js';
 import { scoped } from '../scoped.js';
 import {
   applyTotals,
@@ -79,50 +79,135 @@ async function validateSyncedDraft(
     }
   }
 
-  const ids = [...new Set(input.items.flatMap((item) => item.expenseIds ?? []))];
-  if (ids.length === 0) return [];
-  if (ids.some((id) => !Types.ObjectId.isValid(id))) {
+  const expenseIds = [...new Set(input.items.flatMap((item) => item.expenseIds ?? []))];
+  const timeEntryIds = [...new Set(input.items.flatMap((item) => item.timeEntryIds ?? []))];
+
+  if (expenseIds.some((id) => !Types.ObjectId.isValid(id))) {
     throw new Error('One of the billed expenses could not be found');
   }
-
-  const expenses = (await scoped(Expense, context).find(
-    { _id: { $in: ids } },
-    ids.length,
-  )) as unknown as Array<{
-    _id: Types.ObjectId;
-    billable?: boolean;
-    currency: string;
-    billedDocumentId?: Types.ObjectId | null;
-  }>;
-  if (expenses.length !== ids.length) {
+  const expenses = expenseIds.length
+    ? ((await scoped(Expense, context).find({ _id: { $in: expenseIds } }, expenseIds.length)) as unknown as Array<{
+        _id: Types.ObjectId;
+        billable?: boolean;
+        currency: string;
+        billedDocumentId?: Types.ObjectId | null;
+      }>)
+    : [];
+  if (expenses.length !== expenseIds.length) {
     throw new Error('One of the billed expenses could not be found');
   }
-
   for (const expense of expenses) {
-    if (!expense.billable) {
-      throw new Error('Only billable expenses can go on an invoice');
-    }
-    if (expense.currency !== input.currency) {
-      throw new Error(`That expense is in ${expense.currency}`);
-    }
+    if (!expense.billable) throw new Error('Only billable expenses can go on an invoice');
+    if (expense.currency !== input.currency) throw new Error(`That expense is in ${expense.currency}`);
     if (expense.billedDocumentId && String(expense.billedDocumentId) !== String(documentId ?? '')) {
       throw new Error('That expense is already on another invoice');
     }
   }
 
-  return expenses.map((expense) => expense._id);
+  if (timeEntryIds.length > 0) {
+    if (!input.projectId || !Types.ObjectId.isValid(input.projectId)) {
+      throw new Error('Tracked time must belong to the invoice project');
+    }
+    if (timeEntryIds.some((id) => !Types.ObjectId.isValid(id))) {
+      throw new Error('One of the tracked time entries could not be found');
+    }
+    const entries = (await scoped(TimeEntry, context).find(
+      { _id: { $in: timeEntryIds } },
+      timeEntryIds.length,
+    )) as unknown as Array<{
+      _id: Types.ObjectId;
+      projectId: Types.ObjectId;
+      billable?: boolean;
+      currency: string;
+      billedDocumentId?: Types.ObjectId | null;
+    }>;
+    if (entries.length !== timeEntryIds.length) {
+      throw new Error('One of the tracked time entries could not be found');
+    }
+    for (const entry of entries) {
+      if (!entry.billable) throw new Error('Only billable time can go on an invoice');
+      if (String(entry.projectId) !== input.projectId) {
+        throw new Error('Tracked time belongs to another project');
+      }
+      if (entry.currency !== input.currency) throw new Error(`Tracked time is in ${entry.currency}`);
+      if (entry.billedDocumentId && String(entry.billedDocumentId) !== String(documentId ?? '')) {
+        throw new Error('That time entry is already on another invoice');
+      }
+    }
+  }
+
+  return {
+    expenseIds: expenses.map((expense) => expense._id),
+    timeEntryIds: timeEntryIds.map((id) => new Types.ObjectId(id)),
+  };
 }
 
-/** The expenses a draft bills are marked, so a second draft cannot bill them. */
-async function markExpensesBilled(
-  business: unknown,
-  documentId: unknown,
-  ids: Types.ObjectId[],
-): Promise<void> {
-  if (ids.length === 0) return;
+/** Atomically claims expenses and releases links removed by offline draft edits. */
+async function markExpensesBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
+  const claimed = ids.length
+    ? await Expense.updateMany(
+        {
+          business: doc.business,
+          _id: { $in: ids },
+          $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+        },
+        { $set: { billedDocumentId: doc._id } },
+      )
+    : { matchedCount: 0 };
+  if (claimed.matchedCount !== ids.length) {
+    if (ids.length) {
+      await Expense.updateMany(
+        { business: doc.business, _id: { $in: ids }, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+    }
+    const idSet = new Set(ids.map(String));
+    doc.items = (doc.items ?? []).map((item) => ({
+      ...(item.toObject?.() ?? item),
+      expenseIds: (item.expenseIds ?? []).filter((id) => !idSet.has(id)),
+    })) as typeof doc.items;
+    applyTotals(doc);
+    await doc.save();
+    throw new Error('An expense was attached to another invoice. Refresh and sync again.');
+  }
   await Expense.updateMany(
-    { business, _id: { $in: ids } },
-    { $set: { billedDocumentId: documentId } },
+    { business: doc.business, billedDocumentId: doc._id, ...(ids.length ? { _id: { $nin: ids } } : {}) },
+    { $unset: { billedDocumentId: 1 } },
+  );
+}
+
+/** Atomically claims tracked time and releases links removed by offline draft edits. */
+async function markTimeBilled(doc: DocumentDocument, ids: Types.ObjectId[]): Promise<void> {
+  const claimed = ids.length
+    ? await TimeEntry.updateMany(
+        {
+          business: doc.business,
+          _id: { $in: ids },
+          billable: true,
+          $or: [{ billedDocumentId: { $exists: false } }, { billedDocumentId: doc._id }],
+        },
+        { $set: { billedDocumentId: doc._id } },
+      )
+    : { matchedCount: 0 };
+  if (claimed.matchedCount !== ids.length) {
+    if (ids.length) {
+      await TimeEntry.updateMany(
+        { business: doc.business, _id: { $in: ids }, billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+    }
+    const idSet = new Set(ids.map(String));
+    doc.items = (doc.items ?? []).map((item) => ({
+      ...(item.toObject?.() ?? item),
+      timeEntryIds: (item.timeEntryIds ?? []).filter((id) => !idSet.has(id)),
+    })) as typeof doc.items;
+    applyTotals(doc);
+    await doc.save();
+    throw new Error('A time entry was billed by another invoice. Refresh and sync again.');
+  }
+  await TimeEntry.updateMany(
+    { business: doc.business, billedDocumentId: doc._id, ...(ids.length ? { _id: { $nin: ids } } : {}) },
+    { $unset: { billedDocumentId: 1 } },
   );
 }
 
@@ -239,7 +324,7 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
           continue;
         }
 
-        const expenseIds = await validateSyncedDraft(
+        const billingIds = await validateSyncedDraft(
           context,
           input,
           client ? String(client._id) : null,
@@ -271,7 +356,8 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
           applyTotals(existing);
           await existing.save();
-          await markExpensesBilled(existing.business, existing._id, expenseIds);
+          await markExpensesBilled(existing, billingIds.expenseIds);
+          await markTimeBilled(existing, billingIds.timeEntryIds);
           results.push({
             status: 'updated',
             clientUuid: input.clientUuid,
@@ -299,7 +385,8 @@ export const syncRoutes: FastifyPluginAsync<SyncRouteOptions> = async (app, { co
 
         applyTotals(created);
         await created.save();
-        await markExpensesBilled(created.business, created._id, expenseIds);
+        await markExpensesBilled(created, billingIds.expenseIds);
+        await markTimeBilled(created, billingIds.timeEntryIds);
         results.push({
           status: 'created',
           clientUuid: input.clientUuid,
