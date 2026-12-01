@@ -356,6 +356,11 @@ export const askRoutes: FastifyPluginAsync<AskRouteOptions> = async (app, { conf
           context.businessId,
           context.userId,
         );
+        if (parsed && !parsed.clientName) {
+          parsed.clientName = [...clientNames]
+            .sort((a, b) => b.length - a.length)
+            .find((name) => question.toLowerCase().includes(name.toLowerCase()));
+        }
         if (!parsed) {
           throw new AppError(
             'AI_FAILED',
