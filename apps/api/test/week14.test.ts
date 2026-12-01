@@ -15,6 +15,8 @@ import { AiUsage } from '../src/models/aiUsage.js';
 import { Business } from '../src/models/business.js';
 import { Client } from '../src/models/client.js';
 import { Document } from '../src/models/document.js';
+import { Expense } from '../src/models/expense.js';
+import { Project, TimeEntry } from '../src/models/project.js';
 import { User } from '../src/models/user.js';
 
 let testApp: TestApp;
@@ -144,6 +146,75 @@ describe('week 14: backup, restore and account deletion', () => {
     expect(activity.body.entries[0].summary).toContain('Restored a backup');
   });
 
+  it('preserves identical expense and time rows and prevents rebilling restored history', async () => {
+    const project = await testApp
+      .request()
+      .post('/api/v1/projects')
+      .set(headersFor(owner))
+      .send({ name: 'Backup Project', currency: 'USD', hourlyRateMinor: 6000 });
+    const expensePayload = {
+      date: '2026-11-20',
+      category: 'supplies',
+      description: 'Same paper purchase',
+      amount: 4500,
+      currency: 'USD',
+      billable: true,
+    };
+    const expenseOne = await testApp.request().post('/api/v1/expenses').set(headersFor(owner)).send(expensePayload);
+    const expenseTwo = await testApp.request().post('/api/v1/expenses').set(headersFor(owner)).send(expensePayload);
+    const timePayload = {
+      projectId: project.body.project.id,
+      date: '2026-11-20',
+      minutes: 60,
+      description: 'Same design session',
+      hourlyRateMinor: 6000,
+      currency: 'USD',
+      billable: true,
+    };
+    const timeOne = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send(timePayload);
+    const timeTwo = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send(timePayload);
+    expect(expenseOne.status).toBe(201);
+    expect(expenseTwo.status).toBe(201);
+    expect(timeOne.status).toBe(201);
+    expect(timeTwo.status).toBe(201);
+
+    const invoice = await testApp
+      .request()
+      .post('/api/v1/invoices')
+      .set(headersFor(owner))
+      .send({
+        clientUuid: 'backup-billed-' + randomSuffix(),
+        docType: 'invoice',
+        projectId: project.body.project.id,
+        items: [
+          { description: 'Paper', quantity: 1, unitPrice: 9000, expenseIds: [expenseOne.body.expense.id, expenseTwo.body.expense.id] },
+          { description: 'Design', quantity: 1, unitPrice: 12000, timeEntryIds: [timeOne.body.entry.id, timeTwo.body.entry.id] },
+        ],
+        currency: 'USD',
+      });
+    expect(invoice.status).toBe(201);
+
+    const exported = await testApp.request().get('/api/v1/backup').set(headersFor(owner));
+    expect(exported.body.expenses).toHaveLength(2);
+    expect(exported.body.timeEntries).toHaveLength(2);
+    expect(exported.body.expenses.every((row: { wasBilled: boolean }) => row.wasBilled)).toBe(true);
+    expect(exported.body.timeEntries.every((row: { wasBilled: boolean }) => row.wasBilled)).toBe(true);
+
+    const secondId = await newBusiness(owner, 'Backup Duplicate Shop');
+    const restored = await testApp
+      .request()
+      .post('/api/v1/backup/restore')
+      .set(headersFor(owner, secondId))
+      .send(exported.body);
+    expect(restored.status).toBe(200);
+    expect(restored.body.restored).toMatchObject({ expenses: 2, timeEntries: 2 });
+    const restoredExpenses = await Expense.find({ business: secondId });
+    const restoredTime = await TimeEntry.find({ business: secondId });
+    expect(restoredExpenses).toHaveLength(2);
+    expect(restoredTime).toHaveLength(2);
+    expect(restoredExpenses.every((row) => row.billable === false && row.backupId)).toBe(true);
+    expect(restoredTime.every((row) => row.billable === false && row.backupId)).toBe(true);
+  });
   it('merges by clientUuid, so the same file restores nothing twice', async () => {
     await seedInvoice(owner, owner.businessId);
     const exported = await testApp.request().get('/api/v1/backup').set(headersFor(owner));
