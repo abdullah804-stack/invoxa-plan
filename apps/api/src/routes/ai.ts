@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { Types } from 'mongoose';
 import {
   aiDraftRequestSchema,
   aiRefineRequestSchema,
@@ -9,7 +8,6 @@ import {
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
 import { AppError, errors } from '../errors.js';
-import { AiUsage } from '../models/aiUsage.js';
 import { Business } from '../models/business.js';
 import {
   requestAiDraft,
@@ -19,61 +17,12 @@ import {
   type AiModel,
   type AiProvider,
 } from '../services/ai.js';
-import { requestToday } from '../services/documents.js';
+import { takeAiUse } from '../services/aiUsage.js';
 import { requireAction, resolveTenant } from '../tenant.js';
 import { parseOrThrow } from '../validation.js';
 
 interface AiRouteOptions {
   config: ApiConfig;
-}
-
-/**
- * One shared daily cap for everything the assistant does, so drafting and
- * receipt scanning cannot double the free tier. A failed call is refunded.
- *
- * The cap belongs to the person, not to one business: a user who works in two
- * businesses has the same daily allowance in each, so usage is counted across
- * every business of theirs for the day.
- */
-async function takeAiUse(
-  request: FastifyRequest,
-  config: ApiConfig,
-  businessId: string,
-  userId: string,
-): Promise<{ used: number; refund: () => Promise<void> }> {
-  const user = new Types.ObjectId(userId);
-  const day = requestToday(request);
-
-  const usage = await AiUsage.findOneAndUpdate(
-    { business: new Types.ObjectId(businessId), user, day },
-    { $inc: { count: 1 } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  );
-  if (!usage) {
-    throw new AppError('AI_FAILED', 'The assistant usage counter could not be read.');
-  }
-
-  const totals = await AiUsage.aggregate<{ count: number }>([
-    { $match: { user, day } },
-    { $group: { _id: null, count: { $sum: '$count' } } },
-  ]);
-  const used = totals[0]?.count ?? usage.count;
-
-  if (used > config.aiDailyLimit) {
-    // Do not leave the counter above the cap.
-    await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
-    throw new AppError(
-      'AI_QUOTA',
-      `You have used all ${config.aiDailyLimit} AI requests for today. Try again tomorrow.`,
-    );
-  }
-
-  return {
-    used,
-    refund: async () => {
-      await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
-    },
-  };
 }
 
 /** AI_PROVIDER first, then every other configured provider, so one free tier
@@ -178,6 +127,8 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
     '/ai/scan-receipt',
     {
       preHandler: authenticateRequest,
+      // The schema accepts up to 4,000,000 base64 characters plus JSON overhead.
+      bodyLimit: 5 * 1024 * 1024,
       config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
     },
     async (request) => {
