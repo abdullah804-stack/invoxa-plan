@@ -13,6 +13,7 @@ import {
   type TestApp,
 } from './helpers.js';
 import { Membership } from '../src/models/membership.js';
+import { Timer } from '../src/models/timer.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -373,6 +374,10 @@ describe('projects and tracked time', () => {
       .set(headersFor(owner))
       .send({ projectId: project.id, description: 'Concurrent timer stop' });
     expect(started.status).toBe(201);
+    await Timer.updateOne(
+      { business: owner.businessId, user: owner.userId },
+      { $set: { startedAt: new Date(Date.now() - 120_000) } },
+    );
 
     const stop = () =>
       testApp.request().post('/api/v1/timer/stop').set(headersFor(owner)).send({});
