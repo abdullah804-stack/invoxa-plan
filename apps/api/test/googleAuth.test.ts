@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   closeTestDb,
@@ -11,6 +11,7 @@ import {
   type TestApp,
 } from './helpers.js';
 import {
+  exchangeGoogleCode,
   findOrCreateGoogleUser,
   isAllowedRedirect,
   signGoogleState,
@@ -90,6 +91,39 @@ describe('google sign-in', () => {
     expect(isAllowedRedirect(testApp.config, 'http://localhost:8081/auth')).toBe(true);
     expect(isAllowedRedirect(testApp.config, 'https://evil.example.com')).toBe(false);
     expect(isAllowedRedirect(testApp.config, 'not a url')).toBe(false);
+  });
+
+  it('rejects unsigned or algorithm-confused Google ID tokens', async () => {
+    const originalFetch = globalThis.fetch;
+    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({
+        iss: 'https://accounts.google.com',
+        aud: GOOGLE_SETTINGS.googleClientId,
+        exp: Math.floor(Date.now() / 1000) + 300,
+        iat: Math.floor(Date.now() / 1000),
+        sub: 'forged-subject',
+        email: 'forged@example.com',
+        email_verified: true,
+      }),
+    ).toString('base64url');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id_token: `${header}.${payload}.` }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    try {
+      await expect(exchangeGoogleCode(testApp.config, 'authorization-code')).rejects.toMatchObject({
+        code: 'UNAUTHENTICATED',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it('sets an HttpOnly browser-bound state cookie when starting Google sign-in', async () => {
