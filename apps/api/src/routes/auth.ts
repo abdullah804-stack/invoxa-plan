@@ -29,11 +29,7 @@ import { parseOrThrow } from '../validation.js';
 
 const googleExchangeSchema = z.object({ code: z.string().min(32).max(128) });
 
-function googleStateCookie(
-  value: string,
-  maxAge: number,
-  secure: boolean,
-): string {
+function googleStateCookie(value: string, maxAge: number, secure: boolean): string {
   return [
     `invoxa_google_state=${value}`,
     'Path=/api/v1/auth/google',
