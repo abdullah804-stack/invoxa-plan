@@ -1,11 +1,10 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { buildReminderMessage, daysBetween } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
-import { AppError, errors } from '../errors.js';
-import { AiUsage } from '../models/aiUsage.js';
+import { errors } from '../errors.js';
 import { Business } from '../models/business.js';
 import { Document, type DocumentRecord } from '../models/document.js';
 import { requestToday, totalsFor } from '../services/documents.js';
@@ -18,81 +17,14 @@ import {
 import { scoped } from '../scoped.js';
 import { requireAction, resolveTenant } from '../tenant.js';
 import { parseOrThrow } from '../validation.js';
-import type { AiModel } from '../services/ai.js';
+import { takeAiUse } from '../services/aiUsage.js';
+import { textModels } from '../services/aiModels.js';
 
 interface AiReminderRouteOptions {
   config: ApiConfig;
 }
 
 const bodySchema = z.object({ documentId: z.string().trim().min(1).max(64) });
-
-/**
- * The counter is the same one drafting uses: one shared daily allowance per
- * person across their businesses. It is repeated here rather than imported so
- * the reminder path stays in its own file; the collection, day and refund rules
- * are identical to routes/ai.ts.
- */
-async function takeAiUse(
-  request: FastifyRequest,
-  config: ApiConfig,
-  businessId: string,
-  userId: string,
-): Promise<{ used: number; refund: () => Promise<void> }> {
-  const user = new Types.ObjectId(userId);
-  const day = requestToday(request);
-
-  const usage = await AiUsage.findOneAndUpdate(
-    { business: new Types.ObjectId(businessId), user, day },
-    { $inc: { count: 1 } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  );
-  if (!usage) {
-    throw new AppError('AI_FAILED', 'The assistant usage counter could not be read.');
-  }
-
-  const totals = await AiUsage.aggregate<{ count: number }>([
-    { $match: { user, day } },
-    { $group: { _id: null, count: { $sum: '$count' } } },
-  ]);
-  const used = totals[0]?.count ?? usage.count;
-
-  if (used > config.aiDailyLimit) {
-    await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
-    throw new AppError(
-      'AI_QUOTA',
-      `You have used all ${config.aiDailyLimit} AI requests for today. Try again tomorrow.`,
-    );
-  }
-
-  return {
-    used,
-    refund: async () => {
-      await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
-    },
-  };
-}
-
-/** Text providers only, in preference order: reminders never send an image. */
-function reminderModels(config: ApiConfig): AiModel[] {
-  const configured: AiModel[] = [];
-  if (config.geminiApiKey) {
-    configured.push({ provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel });
-  }
-  if (config.groqApiKey) {
-    configured.push({ provider: 'groq', apiKey: config.groqApiKey, model: config.groqModel });
-  }
-  if (config.deepseekApiKey) {
-    configured.push({
-      provider: 'deepseek',
-      apiKey: config.deepseekApiKey,
-      model: config.deepseekModel,
-    });
-  }
-  return [
-    ...configured.filter((model) => model.provider === config.aiProvider),
-    ...configured.filter((model) => model.provider !== config.aiProvider),
-  ];
-}
 
 /** Same client, judged by the client record when there is one. */
 function historyFilter(document: DocumentRecord) {
@@ -177,7 +109,7 @@ export const aiReminderRoutes: FastifyPluginAsync<AiReminderRouteOptions> = asyn
       });
       const template = { subject: fallback.subject, text: fallback.body };
 
-      const models = reminderModels(config);
+      const models = textModels(config);
       if (models.length === 0) {
         return { ...template, stage, source: 'template' as const, history };
       }

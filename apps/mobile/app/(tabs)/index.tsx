@@ -392,6 +392,12 @@ export default function DashboardScreen() {
                 hint="Cash flow and tax"
                 onPress={() => router.push('/reports')}
               />
+              <QuickTile
+                icon="chatbubbles-outline"
+                title="Ask"
+                hint="Who owes me?"
+                onPress={() => router.push('/ask')}
+              />
             </View>
           </View>
         </Reveal>

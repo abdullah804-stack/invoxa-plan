@@ -216,7 +216,7 @@ function extractGeminiText(payload: unknown): string | null {
   return isRecord(first) && typeof first['text'] === 'string' ? first['text'] : null;
 }
 
-async function callGemini(model: AiModel, system: string): Promise<string> {
+async function callGemini(model: AiModel, input: TextRequest): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
@@ -232,13 +232,13 @@ async function callGemini(model: AiModel, system: string): Promise<string> {
           'x-goog-api-key': model.apiKey,
         },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: 'Write the reminder now.' }] }],
+          systemInstruction: { parts: [{ text: input.system }] },
+          contents: [{ role: 'user', parts: [{ text: input.user }] }],
           generationConfig: {
-            temperature: 0.5,
-            maxOutputTokens: 700,
+            temperature: input.temperature,
+            maxOutputTokens: input.maxOutputTokens,
             responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
+            responseSchema: input.schema,
             ...thinkingConfig(model.model),
           },
         }),
@@ -263,7 +263,7 @@ async function callGemini(model: AiModel, system: string): Promise<string> {
 }
 
 /** Groq and DeepSeek share one OpenAI-compatible shape; Gemini is called above. */
-async function callOpenAiCompatible(model: AiModel, system: string): Promise<string> {
+async function callOpenAiCompatible(model: AiModel, input: TextRequest): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const endpoint =
@@ -283,13 +283,13 @@ async function callOpenAiCompatible(model: AiModel, system: string): Promise<str
         messages: [
           {
             role: 'system',
-            content: `${system}\nReply with one JSON object in exactly this shape, using these key names:\n${RESPONSE_SHAPE}`,
+            content: `${input.system}\nReply with one JSON object in exactly this shape, using these key names:\n${input.shape}`,
           },
-          { role: 'user', content: 'Write the reminder now.' },
+          { role: 'user', content: input.user },
         ],
         response_format: { type: 'json_object' },
-        temperature: 0.5,
-        max_tokens: 700,
+        temperature: input.temperature,
+        max_tokens: input.maxOutputTokens,
         stream: false,
       }),
       signal: controller.signal,
@@ -315,26 +315,27 @@ async function callOpenAiCompatible(model: AiModel, system: string): Promise<str
   }
 }
 
-/** One attempt per provider, in order; the last failure is the one reported. */
-export async function writeReminder(input: {
-  models: AiModel[];
-  facts: ReminderFacts;
-  stage: ReminderStage;
-}): Promise<ReminderReply> {
-  const system = reminderPrompt(input.facts, input.stage);
+interface TextRequest {
+  system: string;
+  user: string;
+  schema: object;
+  shape: string;
+  maxOutputTokens: number;
+  temperature: number;
+}
+
+/**
+ * One JSON reply from the first provider that answers. Used by the reminder
+ * writer and by the question classifier, so both share one provider chain.
+ */
+export async function requestJsonText(models: AiModel[], input: TextRequest): Promise<string> {
   let lastError: AppError | null = null;
 
-  for (const model of input.models) {
+  for (const model of models) {
     try {
-      const reply =
-        model.provider === 'gemini'
-          ? await callGemini(model, system)
-          : await callOpenAiCompatible(model, system);
-      const parsed = parseReminderReply(reply);
-      if (!parsed) {
-        throw new AppError('AI_FAILED', 'The assistant reply could not be read.');
-      }
-      return parsed;
+      return model.provider === 'gemini'
+        ? await callGemini(model, input)
+        : await callOpenAiCompatible(model, input);
     } catch (error) {
       lastError =
         error instanceof AppError
@@ -343,5 +344,27 @@ export async function writeReminder(input: {
     }
   }
 
-  throw lastError ?? new AppError('AI_FAILED', 'AI reminders are not set up on this server yet.');
+  throw lastError ?? new AppError('AI_FAILED', 'The assistant is not set up on this server yet.');
+}
+
+/** One attempt per provider, in order; the last failure is the one reported. */
+export async function writeReminder(input: {
+  models: AiModel[];
+  facts: ReminderFacts;
+  stage: ReminderStage;
+}): Promise<ReminderReply> {
+  const reply = await requestJsonText(input.models, {
+    system: reminderPrompt(input.facts, input.stage),
+    user: 'Write the reminder now.',
+    schema: RESPONSE_SCHEMA,
+    shape: RESPONSE_SHAPE,
+    maxOutputTokens: 700,
+    temperature: 0.5,
+  });
+
+  const parsed = parseReminderReply(reply);
+  if (!parsed) {
+    throw new AppError('AI_FAILED', 'The assistant reply could not be read.');
+  }
+  return parsed;
 }
