@@ -20,6 +20,7 @@ import { signToken } from '../auth/token.js';
 import { Business } from '../models/business.js';
 import { Membership } from '../models/membership.js';
 import { AiDailyUsage } from '../models/aiDailyUsage.js';
+import { AiUsage } from '../models/aiUsage.js';
 import { GoogleAuthCode } from '../models/googleAuthCode.js';
 import { User } from '../models/user.js';
 import { defaultBusinessFields } from '../services/business.js';
@@ -185,6 +186,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
     // Memberships in other people's businesses just go; their data stays.
     await Membership.deleteMany({ userId: user._id });
     await AiDailyUsage.deleteMany({ user: user._id });
+    await AiUsage.deleteMany({ user: user._id });
     await GoogleAuthCode.deleteMany({ userId: user._id });
     await User.deleteOne({ _id: user._id });
 
