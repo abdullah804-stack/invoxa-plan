@@ -216,7 +216,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
         new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
       reply.header('set-cookie', googleStateCookie(nonce, 600, secureCookie));
       return reply.redirect(
-        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce)),
+        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce), nonce),
       );
     },
   );
@@ -273,7 +273,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       const back = new URL(redirect);
 
       try {
-        const { userId, created } = await completeGoogleSignIn(config, code);
+        const { userId, created } = await completeGoogleSignIn(config, code, expectedNonce);
         const exchangeCode = randomBytes(32).toString('base64url');
         await GoogleAuthCode.create({
           codeHash: createHash('sha256').update(exchangeCode).digest('hex'),
