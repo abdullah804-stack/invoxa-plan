@@ -33,6 +33,8 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         setLabel(support.label);
         // Enabled but unusable on this device would strand the user.
         if (settings.enabled && support.available && support.enrolled) setLocked(true);
+      } catch {
+        // If the local lock policy cannot be read, keep the app usable.
       } finally {
         if (active) setGateReady(true);
       }
