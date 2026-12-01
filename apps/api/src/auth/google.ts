@@ -194,6 +194,9 @@ export async function exchangeGoogleCode(config: ApiConfig, code: string): Promi
 export async function findOrCreateGoogleUser(profile: GoogleProfile): Promise<GoogleSignIn> {
   const existing = await User.findOne({ email: profile.email });
   if (existing) {
+    if (existing.googleId && existing.googleId !== profile.subject) {
+      throw errors.unauthenticated('That Google account is not linked to this Invoxa account.');
+    }
     if (!existing.googleId) {
       existing.googleId = profile.subject;
       await existing.save();
@@ -216,7 +219,16 @@ export async function findOrCreateGoogleUser(profile: GoogleProfile): Promise<Go
   } catch (error) {
     // Two taps of the button racing each other: the other one won, sign in to it.
     const raced = await User.findOne({ email: profile.email });
-    if (raced) return { userId: String(raced._id), created: false };
+    if (raced) {
+      if (raced.googleId && raced.googleId !== profile.subject) {
+        throw errors.unauthenticated('That Google account is not linked to this Invoxa account.');
+      }
+      if (!raced.googleId) {
+        raced.googleId = profile.subject;
+        await raced.save();
+      }
+      return { userId: String(raced._id), created: false };
+    }
     throw error;
   }
 
