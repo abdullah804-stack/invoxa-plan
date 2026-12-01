@@ -8,6 +8,7 @@ import {
   resetTestDb,
   TEST_JWT_SECRET,
   randomSuffix,
+  registerAccount,
   type TestApp,
 } from './helpers.js';
 import {
