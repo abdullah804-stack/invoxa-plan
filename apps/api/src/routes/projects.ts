@@ -468,10 +468,26 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
     applyTotals(doc);
     await doc.save();
 
-    await TimeEntry.updateMany(
-      { _id: { $in: entries.map((entry) => entry._id) } },
+    // Claim each entry only if it is still unbilled. Concurrent billing requests
+    // may both have read the same rows; only one may successfully claim all of
+    // them. A partial claim is rolled back before its draft is removed.
+    const claim = await TimeEntry.updateMany(
+      {
+        business: new Types.ObjectId(context.businessId),
+        _id: { $in: entries.map((entry) => entry._id) },
+        billable: true,
+        billedDocumentId: { $exists: false },
+      },
       { $set: { billedDocumentId: doc._id } },
     );
+    if (claim.modifiedCount !== entries.length) {
+      await TimeEntry.updateMany(
+        { business: new Types.ObjectId(context.businessId), billedDocumentId: doc._id },
+        { $unset: { billedDocumentId: 1 } },
+      );
+      await doc.deleteOne();
+      throw errors.conflict('Some time entries were billed by another request. Refresh and try again.');
+    }
 
     return {
       document: serializeDocument(doc, today),
@@ -540,8 +556,12 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
     const business = await Business.findById(context.businessId);
     const elapsed = Math.max(0, Math.floor((Date.now() - timer.startedAt.getTime()) / 60_000));
     const minutes = roundMinutes(elapsed, business?.timeRounding ?? 'none');
+    const timerId = new Types.ObjectId(String(timer._id));
 
-    const entry = await scoped(TimeEntry, context).create({
+    // The unique sourceTimerId makes a retry (including two simultaneous stop
+    // taps) return the same entry instead of creating duplicate billable time.
+    const values = {
+      business: new Types.ObjectId(context.businessId),
       projectId: project._id,
       date: requestToday(request),
       minutes,
@@ -550,11 +570,33 @@ export const projectRoutes: FastifyPluginAsync<ProjectRouteOptions> = async (app
       currency: project.currency,
       billable: true,
       createdBy: new Types.ObjectId(context.userId),
+      sourceTimerId: timerId,
+    };
+    let entry;
+    try {
+      entry = await TimeEntry.findOneAndUpdate(
+        { sourceTimerId: timerId },
+        { $setOnInsert: values },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+    } catch (error) {
+      // A competing upsert can win the sparse unique index between lookup and
+      // insert. Read its committed row rather than retrying an unsafe insert.
+      if (typeof error !== 'object' || error === null || (error as { code?: number }).code !== 11000) {
+        throw error;
+      }
+      entry = await TimeEntry.findOne({ sourceTimerId: timerId });
+    }
+    if (!entry) throw errors.server('The timer entry could not be saved. Try stopping again.');
+
+    await Timer.deleteOne({
+      _id: timer._id,
+      business: new Types.ObjectId(context.businessId),
+      user: new Types.ObjectId(context.userId),
     });
 
-    await timer.deleteOne();
+    return { entry: serializeTimeEntry(entry as TimeEntryDocument), minutes: entry.minutes };
 
-    return { entry: serializeTimeEntry(entry as TimeEntryDocument), minutes };
   });
 
   app.delete('/timer', { preHandler: authenticateRequest }, async (request, reply) => {
