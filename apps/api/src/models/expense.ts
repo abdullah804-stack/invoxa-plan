@@ -36,7 +36,10 @@ const expenseSchema = new Schema(
 expenseSchema.index({ business: 1, date: -1 });
 expenseSchema.index({ business: 1, category: 1, date: -1 });
 expenseSchema.index({ business: 1, billedDocumentId: 1 });
-expenseSchema.index({ business: 1, backupId: 1 }, { unique: true, sparse: true });
+expenseSchema.index(
+  { business: 1, backupId: 1 },
+  { unique: true, partialFilterExpression: { backupId: { $type: 'string' } } },
+);
 
 export type ExpenseRecord = InferSchemaType<typeof expenseSchema>;
 export const Expense = model('Expense', expenseSchema);
