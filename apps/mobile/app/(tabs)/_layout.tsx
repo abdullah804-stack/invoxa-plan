@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { Easing, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, motion, radius } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
@@ -8,9 +9,8 @@ import { useTheme } from '../../src/theme/ThemeProvider';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /**
- * Five destinations only: Invoices and Clients on the left, Home in the middle,
- * Work and Settings on the right. Expenses lives one tap deeper from Work and
- * Home so the bar stays quiet.
+ * Five destinations only: Invoices and Clients on the left, Home raised in the
+ * middle, Work and More on the right. Everything else is one tap from Home.
  */
 const TABS: {
   name: string;
@@ -28,8 +28,95 @@ const TABS: {
   { name: 'clients', title: 'Clients', icon: 'people-outline', activeIcon: 'people' },
   { name: 'index', title: 'Home', icon: 'home-outline', activeIcon: 'home', center: true },
   { name: 'work', title: 'Work', icon: 'briefcase-outline', activeIcon: 'briefcase' },
-  { name: 'settings', title: 'Settings', icon: 'options-outline', activeIcon: 'options' },
+  { name: 'more', title: 'More', icon: 'grid-outline', activeIcon: 'grid' },
 ];
+
+/**
+ * The raised Home button: an accent ring and a slow glow that only breathes
+ * while Home is the focused tab, so the bar is calm everywhere else.
+ */
+function CenterTabIcon({ focused }: { focused: boolean }) {
+  const { colors, reduceMotion } = useTheme();
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!focused || reduceMotion) {
+      pulse.setValue(0);
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: motion.pulse / 2,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: motion.pulse / 2,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [focused, pulse, reduceMotion]);
+
+  return (
+    <View style={styles.centerHost}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.halo,
+          {
+            backgroundColor: colors.neonGlow,
+            opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] }),
+            transform: [
+              { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.12] }) },
+            ],
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.centerDisc,
+          {
+            backgroundColor: focused ? colors.neon : colors.surface,
+            borderColor: focused ? colors.neon : colors.border,
+          },
+        ]}
+      >
+        <Ionicons name="home" size={19} color={focused ? colors.onNeon : colors.textMuted} />
+      </View>
+    </View>
+  );
+}
+
+/** A plain tab glyph with a small accent dot when it is the active one. */
+function TabIcon({
+  focused,
+  icon,
+  activeIcon,
+}: {
+  focused: boolean;
+  icon: IconName;
+  activeIcon: IconName;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={styles.tabHost}>
+      <Ionicons
+        name={focused ? activeIcon : icon}
+        size={21}
+        color={focused ? colors.neonText : colors.textMuted}
+      />
+      <View style={[styles.dot, { backgroundColor: focused ? colors.neon : 'transparent' }]} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const { colors } = useTheme();
@@ -47,15 +134,15 @@ export default function TabsLayout() {
           animation: 'timing',
           config: { duration: motion.screen, easing: Easing.inOut(Easing.quad) },
         },
-        tabBarActiveTintColor: colors.text,
+        tabBarActiveTintColor: colors.neonText,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
-          height: 58 + bottomPad,
+          height: 60 + bottomPad,
           paddingBottom: bottomPad,
-          paddingTop: 8,
+          paddingTop: 6,
           elevation: 0,
         },
         tabBarLabelStyle: {
@@ -74,7 +161,6 @@ export default function TabsLayout() {
           name={tab.name}
           options={{
             title: tab.title,
-            // The home tab is a raised solid disc, the others are plain glyphs.
             ...(tab.center
               ? {
                   tabBarLabelStyle: {
@@ -82,25 +168,13 @@ export default function TabsLayout() {
                     fontSize: 10,
                     letterSpacing: 0.2,
                     marginTop: 2,
+                    color: colors.neonText,
                   },
-                  tabBarIcon: () => (
-                    <View
-                      style={[
-                        styles.centerDisc,
-                        { backgroundColor: colors.inverse, borderColor: colors.surface },
-                      ]}
-                    >
-                      <Ionicons name="home" size={19} color={colors.onInverse} />
-                    </View>
-                  ),
+                  tabBarIcon: ({ focused }) => <CenterTabIcon focused={focused} />,
                 }
               : {
-                  tabBarIcon: ({ color, focused }) => (
-                    <Ionicons
-                      name={focused ? tab.activeIcon : tab.icon}
-                      size={21}
-                      color={String(color)}
-                    />
+                  tabBarIcon: ({ focused }) => (
+                    <TabIcon focused={focused} icon={tab.icon} activeIcon={tab.activeIcon} />
                   ),
                 }),
           }}
@@ -111,14 +185,34 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
+  tabHost: {
+    alignItems: 'center',
+    gap: 3,
+  },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: radius.pill,
+  },
+  centerHost: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -12,
+  },
+  halo: {
+    position: 'absolute',
+    width: 46,
+    height: 46,
+    borderRadius: radius.pill,
+  },
   centerDisc: {
     width: 42,
     height: 42,
     borderRadius: radius.pill,
-    borderWidth: 3,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -14,
-    marginBottom: 1,
   },
 });
