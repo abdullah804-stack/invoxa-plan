@@ -1,9 +1,11 @@
-import { ScrollView, StyleSheet } from 'react-native';
-import type { Ionicons } from '@expo/vector-icons';
-import { QuickChip } from '../../components/QuickChip';
-import { spacing } from '../../theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Ionicons as IoniconsType } from '@expo/vector-icons';
+import { PressableScale } from '../../components/PressableScale';
+import { radius, spacing, typeScale } from '../../theme/tokens';
+import { useTheme } from '../../theme/ThemeProvider';
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+type IconName = React.ComponentProps<typeof IoniconsType>['name'];
 
 export interface QuickAction {
   key: string;
@@ -13,35 +15,51 @@ export interface QuickAction {
   onPress: () => void;
 }
 
-/**
- * The row of round actions. Only what the user's role can actually do appears
- * here, and a long press explains each one, so the row stays one line tall.
- */
+/** A compact, two-column action grid: visible actions, no sideways scrolling. */
 export function QuickActions({ actions }: { actions: QuickAction[] }) {
+  const { colors } = useTheme();
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-      accessibilityLabel="Quick actions"
-    >
+    <View style={styles.grid} accessibilityLabel="Quick actions">
       {actions.map((action) => (
-        <QuickChip
+        <PressableScale
           key={action.key}
-          icon={action.icon}
-          label={action.label}
-          hint={action.hint}
           onPress={action.onPress}
-        />
+          scaleTo={0.98}
+          accessibilityRole="button"
+          accessibilityLabel={`${action.label}. ${action.hint}`}
+          style={styles.item}
+        >
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.icon, { backgroundColor: colors.neonSoft }]}>
+              <Ionicons name={action.icon} size={19} color={colors.neonText} />
+            </View>
+            <View style={styles.copy}>
+              <Text style={[styles.label, { color: colors.text }]} numberOfLines={1}>{action.label}</Text>
+              <Text style={[styles.hint, { color: colors.textMuted }]} numberOfLines={2}>{action.hint}</Text>
+            </View>
+            <Ionicons name="arrow-up-right" size={16} color={colors.textMuted} />
+          </View>
+        </PressableScale>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  item: { width: '48%', flexGrow: 1, flexBasis: '46%' },
+  card: {
+    minHeight: 76,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.xs,
-    paddingRight: spacing.sm,
   },
+  icon: { width: 36, height: 36, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, gap: 2 },
+  label: { ...typeScale.small, fontSize: 13 },
+  hint: { ...typeScale.tiny, fontFamily: undefined, fontSize: 10, lineHeight: 14 },
 });
