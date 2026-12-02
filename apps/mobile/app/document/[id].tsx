@@ -658,7 +658,7 @@ export default function DocumentDetailScreen() {
       </Sheet>
 
       <Sheet visible={paymentOpen} title="Record payment" onClose={() => setPaymentOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.sheetBody}>
             <TextField
               label={`Amount (${document?.currency ?? ''})`}
