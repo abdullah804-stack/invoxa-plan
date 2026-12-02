@@ -102,12 +102,18 @@ export default function WorkScreen() {
               void timer.refetch();
               void projects.refetch();
             }}
-            tintColor={colors.textMuted}
+            tintColor={colors.neon}
+            colors={[colors.neon]}
           />
         }
       >
         <Reveal>
-          <PageHeader eyebrow="Time & projects" title="Work" icon="briefcase-outline" />
+          <PageHeader
+            eyebrow="Time & projects"
+            title="Work"
+            icon="briefcase-outline"
+            subtitle="Track hours, then bill them in one line."
+          />
         </Reveal>
 
         <Card style={styles.timerCard}>
@@ -125,7 +131,7 @@ export default function WorkScreen() {
                   {running.description}
                 </Text>
               ) : null}
-              <Text style={[styles.elapsed, { color: colors.accent }]}>
+              <Text style={[styles.elapsed, { color: colors.neonText }]}>
                 {formatMinutes(running.elapsedMinutes)}
               </Text>
               <Text style={[styles.meta, { color: colors.textMuted }]}>
@@ -208,8 +214,8 @@ export default function WorkScreen() {
         ) : rows.length === 0 ? (
           <EmptyState
             icon="briefcase-outline"
-            title="No active projects"
-            message="Create a project to track hours and bill them."
+            title="No projects running"
+            message="Make a project, start a timer, and the hours turn into an invoice line when you are ready."
             {...(canWriteProjects
               ? { actionTitle: 'New project', onAction: () => router.push('/project/new') }
               : {})}

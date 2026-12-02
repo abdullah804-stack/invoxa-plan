@@ -170,6 +170,7 @@ export default function InvoicesScreen() {
           <PageHeader
             eyebrow="Documents"
             title="Invoices"
+            subtitle="Every document, from draft to paid."
             icon="document-text-outline"
             action={
               <>
@@ -180,7 +181,7 @@ export default function InvoicesScreen() {
                     onPress={() => router.push('/document/ai')}
                     style={[styles.aiButton, { borderColor: colors.border }]}
                   >
-                    <Ionicons name="sparkles-outline" size={16} color={colors.text} />
+                    <Ionicons name="sparkles-outline" size={16} color={colors.neonText} />
                   </Pressable>
                 ) : null}
                 {canCreate ? (
@@ -322,12 +323,15 @@ export default function InvoicesScreen() {
             documents.length === 0 ? styles.listEmpty : null,
           ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           ItemSeparatorComponent={() => <View style={styles.gap} />}
           refreshControl={
             <RefreshControl
               refreshing={pages.isRefetching && !pages.isFetchingNextPage}
               onRefresh={() => void pages.refetch()}
-              tintColor={colors.textMuted}
+              tintColor={colors.neon}
+              colors={[colors.neon]}
             />
           }
           onEndReached={nextPage}
@@ -346,7 +350,7 @@ export default function InvoicesScreen() {
               message={
                 filtered
                   ? 'Try a different status, type or search term.'
-                  : 'Documents appear here as soon as they are created on this phone.'
+                  : 'Start with one line: describe the work, set a price, and Invoxa does the sums.'
               }
               {...(filtered
                 ? {

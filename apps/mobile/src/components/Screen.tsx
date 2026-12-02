@@ -24,8 +24,7 @@ export function Screen({
     >
       {glow ? (
         <View pointerEvents="none" style={styles.glow}>
-          <Glow size={380} style={{ left: -110 }} />
-          <Glow size={260} style={{ right: -100 }} />
+          <Glow size={420} style={{ top: -250, alignSelf: 'center' }} />
         </View>
       ) : null}
       {children}

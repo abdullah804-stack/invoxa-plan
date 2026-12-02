@@ -41,12 +41,15 @@ import {
 import { useSession } from '../../src/auth/SessionProvider';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
+import { Confetti } from '../../src/components/Confetti';
 import { FilterChip } from '../../src/components/FilterChip';
 import { Screen } from '../../src/components/Screen';
 import { Sheet } from '../../src/components/Sheet';
 import { Skeleton } from '../../src/components/Skeleton';
 import { StatusPill } from '../../src/components/StatusPill';
+import { StickyActionBar } from '../../src/components/StickyActionBar';
 import { TextField } from '../../src/components/TextField';
+import { useToast } from '../../src/components/Toast';
 import { TotalsBlock } from '../../src/components/TotalsBlock';
 import { errorMessage } from '../../src/lib/errors';
 import type { PaymentMethod } from '../../src/api/types';
@@ -77,6 +80,8 @@ export default function DocumentDetailScreen() {
   const documentQuery = useDocument(id);
   const issue = useIssueDocument();
   const recordPayment = useRecordPayment();
+  const toast = useToast();
+  const [celebrate, setCelebrate] = useState(false);
   const statusChange = useSetDocumentStatus();
   const duplicate = useDuplicateDocument();
   const removeDocument = useDeleteDocument();
@@ -188,6 +193,9 @@ export default function DocumentDetailScreen() {
         onSuccess: () => {
           setPaymentOpen(false);
           setNotice('Payment recorded.');
+          // The one moment worth a burst: money actually arrived.
+          setCelebrate(true);
+          toast.show({ message: 'Payment recorded. That is money in the bank.' });
         },
         onError: (error) => setAmountError(errorMessage(error)),
       },
@@ -302,7 +310,8 @@ export default function DocumentDetailScreen() {
           <RefreshControl
             refreshing={documentQuery.isRefetching}
             onRefresh={() => void documentQuery.refetch()}
-            tintColor={colors.textMuted}
+            tintColor={colors.neon}
+            colors={[colors.neon]}
           />
         }
       >
@@ -525,10 +534,6 @@ export default function DocumentDetailScreen() {
                 />
               ) : null}
 
-              {status === 'draft' && canIssue ? (
-                <Button title="Issue document" onPress={issueDocument} loading={issue.isPending} />
-              ) : null}
-
               {status === 'draft' && canEdit ? (
                 <Button
                   title="Edit draft"
@@ -538,15 +543,12 @@ export default function DocumentDetailScreen() {
               ) : null}
 
               {canShow(status, 'paid') && document.totals.balance > 0 && canRecordPayment ? (
-                <>
-                  <Button title="Record payment" onPress={openPayment} />
-                  <Button
-                    title="Mark paid"
-                    variant="secondary"
-                    onPress={() => changeStatus('paid', 'Marked paid.')}
-                    loading={statusChange.isPending}
-                  />
-                </>
+                <Button
+                  title="Mark paid"
+                  variant="secondary"
+                  onPress={() => changeStatus('paid', 'Marked paid.')}
+                  loading={statusChange.isPending}
+                />
               ) : null}
 
               {canShow(status, 'sent') && canRecordPayment ? (
@@ -700,6 +702,26 @@ export default function DocumentDetailScreen() {
           </View>
         </KeyboardAvoidingView>
       </Sheet>
+
+      <Confetti active={celebrate} onDone={() => setCelebrate(false)} />
+
+      {/* The next step follows you down the page: issue a draft, take a payment. */}
+      {document &&
+      ((status === 'draft' && canIssue) ||
+        (canShow(status, 'paid') && document.totals.balance > 0 && canRecordPayment)) ? (
+        <StickyActionBar>
+          {status === 'draft' && canIssue ? (
+            <Button
+              title="Issue document"
+              onPress={issueDocument}
+              loading={issue.isPending}
+              style={styles.barButton}
+            />
+          ) : (
+            <Button title="Record payment" onPress={openPayment} style={styles.barButton} />
+          )}
+        </StickyActionBar>
+      ) : null}
     </Screen>
   );
 }
@@ -708,7 +730,11 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.xl,
     gap: spacing.md,
-    paddingBottom: spacing.xxl,
+    // Clear of the sticky action bar and the home indicator.
+    paddingBottom: 128,
+  },
+  barButton: {
+    flex: 1,
   },
   topBar: {
     flexDirection: 'row',
