@@ -15,9 +15,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "test/**/*.ts",
-    "expo-env.d.ts",
-    "assets.d.ts",
-    ".expo/types/**/*.ts"
+    "assets.d.ts"
   ],
   "exclude": ["node_modules"]
 }

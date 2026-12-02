@@ -1,9 +1,8 @@
 import { can, normalizeNameKey } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { listClients } from '../../src/api/endpoints';
-import { useAiDraft, useCreateDocument, useTranscribeAudio } from '../../src/api/hooks';
+import { useAiDraft, useCreateDocument } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
@@ -23,8 +22,6 @@ import { Segmented } from '../../src/components/Segmented';
 import { TextField } from '../../src/components/TextField';
 import { AiConsentCard, useAiConsent } from '../../src/components/AiConsent';
 import { errorMessage } from '../../src/lib/errors';
-import { useVoiceInput } from '../../src/lib/useVoiceInput';
-import { useVoiceRecording } from '../../src/lib/useVoiceRecording';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
@@ -66,26 +63,6 @@ export default function AiDraftScreen() {
 
   const canUseAi = activeRole ? can(activeRole, 'ai:use') : false;
   const busy = ai.isPending || createDocument.isPending;
-
-  // Speech becomes ordinary text in the field; the draft is only requested when
-  // the user presses Draft it, so talking never submits anything by itself.
-  const appendText = useCallback((text: string) => {
-    setPrompt((current) => (current.trim() ? `${current.trim()} ${text}` : text));
-  }, []);
-
-  // On-device recognition where it exists (web, development builds); otherwise a
-  // short recording transcribed by the API, which works in Expo Go.
-  const speech = useVoiceInput(appendText, 'en');
-  const transcribe = useTranscribeAudio();
-  const recorder = useVoiceRecording(async (audio) => {
-    const result = await transcribe.mutateAsync(audio);
-    appendText(result.text);
-  });
-
-  const listening = speech.listening || recorder.recording;
-  const turningIntoText = recorder.transcribing || transcribe.isPending;
-  const voiceError =
-    speech.error ?? recorder.error ?? (transcribe.isError ? errorMessage(transcribe.error) : null);
 
   const run = async () => {
     setError(null);
@@ -146,6 +123,8 @@ export default function AiDraftScreen() {
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.topBar}>
@@ -189,50 +168,6 @@ export default function AiDraftScreen() {
                 autoFocus
                 maxLength={1000}
               />
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={listening ? 'Stop and use what was said' : 'Speak your draft'}
-                accessibilityState={{ busy: turningIntoText, disabled: turningIntoText }}
-                disabled={turningIntoText}
-                onPress={
-                  speech.available
-                    ? () => (listening ? speech.stop() : speech.start())
-                    : () => (listening ? recorder.stop() : recorder.start())
-                }
-                style={[
-                  styles.voiceRow,
-                  {
-                    backgroundColor: listening ? colors.accentSoft : colors.surfaceMuted,
-                    borderColor: listening ? colors.accent : colors.border,
-                  },
-                ]}
-              >
-                {turningIntoText ? (
-                  <ActivityIndicator size="small" color={colors.accent} />
-                ) : (
-                  <Ionicons
-                    name={listening ? 'stop-circle-outline' : 'mic-outline'}
-                    size={20}
-                    color={colors.accent}
-                  />
-                )}
-                <Text style={[styles.voiceLabel, { color: colors.text }]}>
-                  {turningIntoText
-                    ? 'Turning your voice into text…'
-                    : listening
-                      ? 'Listening… tap to stop'
-                      : 'Or speak it'}
-                </Text>
-              </Pressable>
-              {voiceError ? (
-                <Text style={[styles.footnote, { color: colors.danger }]}>{voiceError}</Text>
-              ) : null}
-              <Text style={[styles.footnote, { color: colors.textMuted }]}>
-                {speech.available
-                  ? 'Your phone turns speech into text. Nothing is uploaded.'
-                  : 'Speak one sentence. A short clip is turned into text and not stored.'}
-              </Text>
 
               <View style={styles.examples}>
                 {EXAMPLES.map((example) => (
@@ -310,19 +245,6 @@ const styles = StyleSheet.create({
   },
   body: {
     ...typeScale.body,
-  },
-  voiceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 48,
-  },
-  voiceLabel: {
-    ...typeScale.bodyStrong,
   },
   examples: {
     flexDirection: 'row',

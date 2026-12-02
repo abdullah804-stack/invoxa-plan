@@ -2,9 +2,9 @@
 
 Invoicing for small-business owners. **Say it. Send it. Get paid.**
 
-A mobile-first invoicing app (Android, iOS, web): type or speak a sentence, get an editable
-branded PDF invoice, share it, track payment and get reminded when money is due. Everything
-runs on free tiers.
+A mobile-first invoicing app (Android, iOS, web): type a sentence (or fill a short guided form),
+get an editable branded PDF invoice, share it, track payment and get reminded when money is due.
+Everything runs on free tiers.
 
 ## Layout
 

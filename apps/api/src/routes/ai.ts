@@ -3,7 +3,6 @@ import { Types } from 'mongoose';
 import {
   aiDraftRequestSchema,
   aiRefineRequestSchema,
-  aiTranscribeRequestSchema,
   receiptScanRequestSchema,
 } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
@@ -15,7 +14,6 @@ import {
   requestAiDraft,
   requestAiRefine,
   requestReceiptScan,
-  requestTranscription,
   type AiModel,
   type AiProvider,
 } from '../services/ai.js';
@@ -99,22 +97,6 @@ function textAssistants(config: ApiConfig): AiModel[] {
       provider: 'deepseek',
       apiKey: config.deepseekApiKey,
       model: config.deepseekModel,
-    });
-  }
-  return orderByPreference(configured, config.aiProvider);
-}
-
-/** The providers that transcribe a recording: Gemini, then Groq Whisper. */
-function audioAssistants(config: ApiConfig): AiModel[] {
-  const configured: AiModel[] = [];
-  if (config.geminiApiKey) {
-    configured.push({ provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel });
-  }
-  if (config.groqApiKey) {
-    configured.push({
-      provider: 'groq',
-      apiKey: config.groqApiKey,
-      model: config.groqWhisperModel,
     });
   }
   return orderByPreference(configured, config.aiProvider);
@@ -216,57 +198,6 @@ export const aiRoutes: FastifyPluginAsync<AiRouteOptions> = async (app, { config
       }
 
       return { receipt, remaining: Math.max(0, config.aiDailyLimit - used) };
-    },
-  );
-
-  /**
-   * Voice input on phones without on-device recognition (Expo Go): a short clip
-   * in, one editable sentence out. The clip is dropped when the request ends.
-   */
-  app.post(
-    '/ai/transcribe',
-    {
-      preHandler: authenticateRequest,
-      // A compressed recording is a few hundred KB; base64 adds a third.
-      bodyLimit: 3 * 1024 * 1024,
-      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
-    },
-    async (request) => {
-      const context = await resolveTenant(request);
-      requireAction(context, 'ai:use');
-
-      const input = parseOrThrow(aiTranscribeRequestSchema, request.body ?? {});
-
-      // Gemini transcribes audio; Groq's Whisper model backs it up when Gemini's
-      // free quota runs out. DeepSeek cannot read sound.
-      const assistants = audioAssistants(config);
-      if (assistants.length === 0) {
-        throw new AppError(
-          'AI_FAILED',
-          'Voice input needs a Gemini or Groq key on this server. Add GEMINI_API_KEY or GROQ_API_KEY to turn it on.',
-        );
-      }
-
-      const business = await Business.findById(context.businessId);
-      if (!business) {
-        throw errors.notFound();
-      }
-
-      const { used, refund } = await takeAiUse(request, config, context.businessId, context.userId);
-
-      let result;
-      try {
-        result = await requestTranscription({
-          models: assistants,
-          audio: input.audio,
-          ...(input.language ? { language: input.language } : {}),
-        });
-      } catch (error) {
-        await refund();
-        throw error;
-      }
-
-      return { text: result.text, remaining: Math.max(0, config.aiDailyLimit - used) };
     },
   );
 

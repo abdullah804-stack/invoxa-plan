@@ -58,18 +58,28 @@ saved.
 **Passes when:** a branded invoice reaches WhatsApp and email from the phone and the CSV opens
 correctly.
 
-## M7 — Voice and AI drafting
+## M7 — AI drafting
 
 - [ ] First prompt shows the one-time Gemini notice; dismiss it.
 - [ ] Type "10 hours of design at 120 an hour for Acme" and get an editable draft with the right
       lines and totals.
-- [ ] Refine the draft by instruction ("add 2 hours of hosting at 50"); lines update.
+- [ ] Refine the draft's notes by tone; the text updates.
 - [ ] Two clients with the same name trigger the client picker.
-- [ ] Deny microphone permission: the mic is hidden and typing still works.
-- [ ] Grant permission: a spoken sentence lands in the box and is never auto-submitted.
 - [ ] Exhaust the daily cap; the app shows the quota message and offers the manual form.
 
-**Passes when:** a spoken sentence produces a correct editable draft in under 10 seconds.
+**Passes when:** a typed sentence produces a correct editable draft in under 10 seconds.
+
+## M7b — Guided new-document flow
+
+- [ ] New invoice asks for the type and client, then dates, then lines, one short screen at a time.
+- [ ] Continue refuses an empty screen with a message; Back keeps what was typed.
+- [ ] The last screen shows the whole draft and its total before anything is saved.
+- [ ] Save draft puts the same amounts in the draft as the review screen showed.
+- [ ] Editing an existing draft still opens the full single-page form.
+- [ ] Open a client with past invoices, tap "New document for this client": the flow opens on
+      "What's new" with their last lines, prices, tax, terms and payment window already filled.
+- [ ] Change one quantity and save; the review screen and the saved draft show the new amount.
+- [ ] A client with no history still walks the full step-by-step flow.
 
 ## M8 — Reminders and recurring invoices
 

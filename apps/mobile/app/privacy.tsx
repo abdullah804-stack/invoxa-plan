@@ -13,7 +13,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'AI and your data',
-    body: 'When you use Describe it, Refine or scan a receipt, the sentence you type (or dictate) or the receipt photo is sent to the AI provider this app is set up with — Google Gemini, Groq or DeepSeek — to turn it into fields. If the first provider is unavailable, the request is tried on the next one. The receipt photo and any recording are never stored by Invoxa or written to a log; they are used for that one request and discarded. The provider processes the request under its own terms. Invoices and PDFs are built on your phone and are never sent to an AI model.',
+    body: 'When you use Describe it, Refine or scan a receipt, the sentence you type or the receipt photo is sent to the AI provider this app is set up with — Google Gemini, Groq or DeepSeek — to turn it into fields. If the first provider is unavailable, the request is tried on the next one. The receipt photo is never stored by Invoxa or written to a log; it is used for that one request and discarded. The provider processes the request under its own terms. Invoices and PDFs are built on your phone and are never sent to an AI model.',
   },
   {
     title: 'What stays on this phone',

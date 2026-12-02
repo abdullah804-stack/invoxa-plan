@@ -38,11 +38,10 @@ they were issued.
 
 ## The AI features
 
-Typed or spoken invoice descriptions and receipt photos are sent through our server to the AI
+Typed invoice descriptions and receipt photos are sent through our server to the AI
 provider it is configured with: Google Gemini, Groq or DeepSeek. Drafting and refining may be
 tried on a second provider when the first is unavailable or rate limited. Receipt photos go only to
-Google Gemini, the only provider used for images; voice recordings are transcribed by Google Gemini,
-or by Groq's Whisper model when Gemini is unavailable. For drafting, the
+Google Gemini, the only provider used for images. For drafting, the
 request contains your text and the default currency and tax rate. It never contains client
 addresses, emails or existing invoices. For receipt scanning, the request contains the resized
 photo, which is discarded after the fields are read.

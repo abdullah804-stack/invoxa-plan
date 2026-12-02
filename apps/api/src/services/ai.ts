@@ -14,7 +14,7 @@ import {
 import { AppError } from '../errors.js';
 
 /**
- * Drafting, refining, receipt reading and voice transcription.
+ * Drafting, refining and receipt reading.
  *
  * The model is asked for a small JSON shape and every reply is re-validated,
  * clamped and converted to integer minor units here, so a model can never choose
@@ -24,8 +24,8 @@ import { AppError } from '../errors.js';
  * business details, no invoices. Emails and links typed by the user are
  * removed first.
  *
- * Gemini reads text, receipt photos and audio; Groq reads text and audio through
- * Whisper; DeepSeek reads text only. Every call walks an ordered list of
+ * Gemini reads text and receipt photos; Groq and DeepSeek read text only. Every
+ * call walks an ordered list of
  * providers, so a free tier running out, a rejected key, a retired model or a
  * garbled reply costs a retry on the next provider instead of an error to the
  * user. Model names are configurable because providers retire them: a Gemini 404
@@ -34,12 +34,11 @@ import { AppError } from '../errors.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
-/** Groq exposes OpenAI-compatible chat and speech endpoints. */
+/** Groq exposes an OpenAI-compatible chat endpoint. */
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_TRANSCRIBE_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const TIMEOUT_MS = 30_000;
-/** Audio uploads take longer than a text prompt. */
-const AUDIO_TIMEOUT_MS = 90_000;
+/** A photo upload takes longer than a text prompt. */
+const IMAGE_TIMEOUT_MS = 90_000;
 const MAX_ITEMS = 20;
 
 /** The model used when GEMINI_MODEL is unset, or when the configured one is retired. */
@@ -47,8 +46,6 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-chat';
 /** Free on Groq's plan; the older Llama models are enterprise-only now. */
 export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
-/** Groq's fast multilingual Whisper model, free on the same plan. */
-export const DEFAULT_GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 
 const REFINE_SCHEMA = {
   type: 'OBJECT',
@@ -567,7 +564,7 @@ export async function requestReceiptScan(input: ReceiptRequest): Promise<Receipt
     schema: RECEIPT_SCHEMA,
     maxOutputTokens: 512,
     temperature: 0.1,
-    timeoutMs: AUDIO_TIMEOUT_MS,
+    timeoutMs: IMAGE_TIMEOUT_MS,
   });
 
   const raw = text ? parseJsonObject(text) : null;
@@ -715,162 +712,4 @@ export async function requestAiDraft(input: DraftRequest): Promise<AiDraftSugges
     }
     return draft;
   });
-}
-
-export interface TranscribeRequest {
-  /** Tried in order. Gemini and Groq both transcribe; DeepSeek does not. */
-  models: AiModel[];
-  /** A short audio data URL recorded on the phone. Never stored. */
-  audio: string;
-  language?: string;
-}
-
-const TRANSCRIBE_SCHEMA = {
-  type: 'OBJECT',
-  properties: { text: { type: 'STRING' } },
-  required: ['text'],
-} as const;
-
-/** The filename Whisper is given, keyed by the mime type the phone recorded. */
-const AUDIO_EXTENSIONS: Record<string, string> = {
-  'audio/mp4': 'm4a',
-  'audio/m4a': 'm4a',
-  'audio/aac': 'm4a',
-  'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/mpeg': 'mp3',
-  'audio/mp3': 'mp3',
-  'audio/webm': 'webm',
-  'audio/ogg': 'ogg',
-};
-
-/** Whisper takes an ISO-639-1 code, while a business language may be "en-GB". */
-function whisperLanguage(language: string | undefined): string | null {
-  const code = language?.slice(0, 2).toLowerCase() ?? '';
-  return /^[a-z]{2}$/.test(code) ? code : null;
-}
-
-/**
- * Groq's Whisper endpoint takes the clip as a multipart upload and answers with
- * plain `{ text }`, so it needs no response schema.
- */
-async function requestGroqTranscription(input: {
-  apiKey: string;
-  model: string;
-  mime: string;
-  data: string;
-  language?: string;
-}): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
-
-  try {
-    const form = new FormData();
-    form.append(
-      'file',
-      new Blob([new Uint8Array(Buffer.from(input.data, 'base64'))], { type: input.mime }),
-      `voice.${AUDIO_EXTENSIONS[input.mime] ?? 'm4a'}`,
-    );
-    form.append('model', input.model.trim());
-    form.append('response_format', 'json');
-    form.append('temperature', '0');
-    const language = whisperLanguage(input.language);
-    if (language) form.append('language', language);
-
-    const response = await fetch(GROQ_TRANSCRIBE_ENDPOINT, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${input.apiKey}` },
-      body: form,
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new AppError(
-        'AI_FAILED',
-        upstreamMessage('groq', response.status, 'GROQ_WHISPER_MODEL'),
-      );
-    }
-
-    const payload: unknown = await response.json().catch(() => null);
-    return isRecord(payload) && typeof payload['text'] === 'string' ? payload['text'] : '';
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw new AppError(
-      'AI_FAILED',
-      controller.signal.aborted
-        ? 'The assistant took too long. Try again.'
-        : 'The assistant could not be reached. Try again.',
-    );
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** One transcription attempt on one provider. An empty result counts as a failure. */
-async function transcribeWith(
-  model: AiModel,
-  mime: string,
-  data: string,
-  language: string | undefined,
-): Promise<string> {
-  if (model.provider === 'groq') {
-    return requestGroqTranscription({
-      apiKey: model.apiKey,
-      model: model.model,
-      mime,
-      data,
-      ...(language ? { language } : {}),
-    });
-  }
-
-  if (model.provider !== 'gemini') {
-    throw new AppError('AI_FAILED', 'That provider cannot transcribe audio.');
-  }
-
-  const text = await requestGeminiText({
-    apiKey: model.apiKey,
-    model: model.model,
-    system: [
-      'You transcribe a short spoken invoice description.',
-      'Reply with JSON only: {"text": "..."}. Never write prose outside the JSON.',
-      'Write exactly what was said, in the same language, as one clean sentence.',
-      'Keep amounts, quantities, dates and names as spoken. Do not add or explain anything.',
-      language ? `The speaker is talking in ${language}.` : '',
-    ]
-      .filter(Boolean)
-      .join('\n'),
-    parts: [{ inline_data: { mime_type: mime, data } }, { text: 'Transcribe this recording.' }],
-    schema: TRANSCRIBE_SCHEMA,
-    maxOutputTokens: 512,
-    temperature: 0,
-    timeoutMs: AUDIO_TIMEOUT_MS,
-  });
-
-  const raw = text ? parseJsonObject(text) : null;
-  return raw && typeof raw['text'] === 'string' ? raw['text'] : '';
-}
-
-/**
- * Voice input on phones where on-device recognition is unavailable (Expo Go).
- * The clip is sent once to one provider, and to the next configured one only if
- * the first refuses or hears nothing. It is then dropped: nothing is written to
- * disk, the database or a log.
- */
-export async function requestTranscription(input: TranscribeRequest): Promise<{ text: string }> {
-  const match = /^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/i.exec(input.audio);
-  const mime = match?.[1] ?? '';
-  const data = match?.[2] ?? '';
-  if (!mime || !data) {
-    throw new AppError('AI_FAILED', 'That recording could not be read. Try again.');
-  }
-
-  const spoken = await tryEachModel(input.models, async (model) => {
-    const text = (await transcribeWith(model, mime, data, input.language)).trim();
-    if (!text) {
-      throw new AppError('AI_FAILED', 'Nothing was heard. Try again, closer to the microphone.');
-    }
-    return text.slice(0, 1000);
-  });
-
-  return { text: spoken };
 }

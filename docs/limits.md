@@ -38,8 +38,8 @@ and the 512 MB ceiling grow together.
 - **15 Android builds/month** and 15 iOS builds/month on the free plan, on a **low-priority
   queue**; peak waits can reach 90+ minutes. The documented cap is **50 pending builds** per
   platform per account.
-- **Expo Go cannot run on-device speech recognition**; it needs a development build.
-  Local notifications do work in Expo Go, but the dev build is still required from week 4.
+- **Local notifications work in Expo Go**, but the development build is still required from
+  week 4.
 - Source: [Expo pricing](https://expo.dev/pricing),
   [build limitations](https://docs.expo.dev/build-reference/limitations).
 

@@ -4,11 +4,13 @@ import {
   computeTotals,
   DOCUMENT_TITLES,
   formatMoney,
+  suggestRepeatDraft,
+  type RepeatSuggestion,
   type TaxMode,
 } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,6 +24,7 @@ import {
   View,
 } from 'react-native';
 import {
+  useClientDetail,
   useCreateDocument,
   useCreateSavedItem,
   useDocument,
@@ -100,6 +103,30 @@ const REFINE_TONES = [
   { value: 'formal' as const, label: 'Formal' },
 ];
 
+/** The wizard asks for a couple of things per screen instead of one long form. */
+const WIZARD_STEPS = ['type', 'dates', 'lines', 'project', 'pricing', 'notes', 'review'] as const;
+type WizardStep = (typeof WIZARD_STEPS)[number];
+
+const STEP_TITLES: Record<WizardStep, string> = {
+  type: 'What are you making?',
+  dates: 'When is it for?',
+  lines: 'What are you charging for?',
+  project: 'Project and time',
+  pricing: 'Discount and tax',
+  notes: 'Notes for your client',
+  review: 'Your draft',
+};
+
+const STEP_HINTS: Record<WizardStep, string> = {
+  type: 'Pick the document type and the client it goes to.',
+  dates: 'Dates are optional. The defaults come from your business profile.',
+  lines: 'One line per thing you charge for. A line can carry its own discount.',
+  project: 'Link tracked time so this draft bills the hours you already worked.',
+  pricing: 'Leave these as they are to charge no discount and no tax.',
+  notes: 'Anything the client should see on the document.',
+  review: 'Check it over, then save it as a draft. Nothing is issued yet.',
+};
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isDocType(value: unknown): value is DocType {
@@ -172,6 +199,9 @@ export default function DocumentEditorScreen() {
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState('');
 
+  const [stepKey, setStepKey] = useState<WizardStep | null>(null);
+  const [sideVisit, setSideVisit] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatSuggestion | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [defaultsApplied, setDefaultsApplied] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -187,10 +217,41 @@ export default function DocumentEditorScreen() {
 
   const projectDetail = useProject(projectId ?? undefined);
   const unbilledExpenses = useExpenses({ unbilled: 'true' });
+  // The client screen already caches this, so a repeat draft opens with the
+  // history it needs and no extra request of its own.
+  const clientDetail = useClientDetail(editingId ? undefined : (clientId ?? undefined));
 
   const canSaveItems = activeRole ? can(activeRole, 'savedItems:write') : false;
   const canSeeProjects = activeRole ? can(activeRole, 'projects:read') : false;
   const busy = createDocument.isPending || updateDocument.isPending;
+
+  // The project screen only exists for roles that can see tracked time.
+  const formSteps = useMemo<WizardStep[]>(
+    () => WIZARD_STEPS.filter((key) => key !== 'project' || canSeeProjects),
+    [canSeeProjects],
+  );
+  // Repeat invoices already know the client, the tax and the terms, so the flow
+  // walks only "what is new" and the review. The other screens stay reachable
+  // from the review for changing one part of the draft.
+  const sequence = useMemo<WizardStep[]>(
+    () => (repeat ? ['lines', 'review'] : formSteps),
+    [repeat, formSteps],
+  );
+  const sideSteps = useMemo<WizardStep[]>(() => {
+    const main: WizardStep[] = ['lines', 'review'];
+    return formSteps.filter((key) => !main.includes(key));
+  }, [formSteps]);
+  const wantedStep: WizardStep = stepKey ?? sequence[0] ?? 'type';
+  const step: WizardStep =
+    sequence.includes(wantedStep) || sideSteps.includes(wantedStep)
+      ? wantedStep
+      : (sequence[0] ?? 'type');
+  // A screen opened from the review is a short detour: it ends back at the
+  // review rather than walking the whole flow again.
+  const onSideStep =
+    (sideSteps.includes(step) && !sequence.includes(step)) ||
+    (sideVisit && step !== 'review' && step !== 'lines');
+  const stepPosition = Math.max(0, sequence.indexOf(step));
 
   // Defaults for a new document come from the business profile.
   useEffect(() => {
@@ -245,6 +306,65 @@ export default function DocumentEditorScreen() {
     setTerms(document.terms ?? '');
     setHydrated(true);
   }, [existing.data, hydrated]);
+
+  /**
+   * A client we have invoiced before arrives with most of the answer known: the
+   * lines, their prices, the tax, the terms and the payment window. Those are
+   * filled in once, and then the flow only asks what is different this time.
+   *
+   * Anything already typed wins, so picking a client late in the form never
+   * replaces a line the user has begun to write.
+   */
+  const repeatAppliedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (editingId || !clientId || repeatAppliedFor.current === clientId) return;
+    const documents = clientDetail.data?.documents;
+    if (!documents) return;
+    repeatAppliedFor.current = clientId;
+
+    const suggestion = suggestRepeatDraft(documents);
+    if (!suggestion) return;
+    if (
+      items.some((item) => item.description.trim() || item.unitPrice.trim() || item.discount.trim())
+    ) {
+      return;
+    }
+
+    setCurrency(suggestion.currency);
+    setItems(
+      suggestion.items.map((item) => ({
+        key: blankItem().key,
+        description: item.description,
+        quantity: String(item.quantity),
+        unitPrice: amountToInput(item.unitPrice, suggestion.currency),
+        discount: item.discountBp ? String(item.discountBp / 100) : '',
+        ...(item.unit ? { unit: item.unit } : {}),
+      })),
+    );
+    setDiscountType(suggestion.discount ? suggestion.discount.type : 'none');
+    setDiscountValue(
+      suggestion.discount
+        ? suggestion.discount.type === 'percent'
+          ? String(suggestion.discount.valueBp / 100)
+          : amountToInput(suggestion.discount.valueMinor, suggestion.currency)
+        : '',
+    );
+    setTaxMode(suggestion.taxMode);
+    setTaxRate(suggestion.taxRateBp > 0 ? String(suggestion.taxRateBp / 100) : '');
+    setTerms(suggestion.terms ?? '');
+    setProjectId(suggestion.projectId);
+    // A repeat bills the lines on screen, never the project's unbilled hours.
+    setAddTime(false);
+    if (suggestion.dueDays !== null) {
+      const today = todayIso();
+      setIssueDate(today);
+      setDueDate(addDays(today, suggestion.dueDays));
+    }
+    setRepeat(suggestion);
+    // Stay put unless the client was literally the question being answered.
+    setStepKey((current) => (current === null || current === 'type' ? 'lines' : current));
+    setSideVisit(false);
+  }, [clientId, clientDetail.data, editingId, items]);
 
   const taxRateBp = parsePercentToBasisPoints(taxRate);
 
@@ -344,7 +464,7 @@ export default function DocumentEditorScreen() {
     );
   };
 
-  const buildPayload = (): DocumentDraftBody | null => {
+  const buildPayload = (): { body: DocumentDraftBody | null; errors: Record<string, string> } => {
     const next: Record<string, string> = {};
     if (!clientId) next['clientId'] = 'Choose a client';
 
@@ -402,29 +522,138 @@ export default function DocumentEditorScreen() {
     }
 
     setErrors(next);
-    if (Object.keys(next).length > 0) return null;
+    if (Object.keys(next).length > 0) return { body: null, errors: next };
 
     return {
-      items: validItems,
-      currency,
-      discount: invoiceDiscount,
-      taxRateBp: taxRateBp ?? 0,
-      taxMode,
-      ...(clientId ? { clientId } : {}),
-      projectId: projectId ?? null,
-      ...(projectId && addTime ? { billProjectTime: true } : {}),
-      ...(issueDate.trim() ? { issueDate: issueDate.trim() } : {}),
-      ...(docType === 'estimate'
-        ? validUntil.trim()
-          ? { validUntil: validUntil.trim() }
-          : {}
-        : dueDate.trim()
-          ? { dueDate: dueDate.trim() }
-          : {}),
-      ...(reference.trim() ? { reference: reference.trim() } : {}),
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(terms.trim() ? { terms: terms.trim() } : {}),
+      errors: {},
+      body: {
+        items: validItems,
+        currency,
+        discount: invoiceDiscount,
+        taxRateBp: taxRateBp ?? 0,
+        taxMode,
+        ...(clientId ? { clientId } : {}),
+        projectId: projectId ?? null,
+        ...(projectId && addTime ? { billProjectTime: true } : {}),
+        ...(issueDate.trim() ? { issueDate: issueDate.trim() } : {}),
+        ...(docType === 'estimate'
+          ? validUntil.trim()
+            ? { validUntil: validUntil.trim() }
+            : {}
+          : dueDate.trim()
+            ? { dueDate: dueDate.trim() }
+            : {}),
+        ...(reference.trim() ? { reference: reference.trim() } : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(terms.trim() ? { terms: terms.trim() } : {}),
+      },
     };
+  };
+
+  /** Every check the current screen owns, so Continue cannot skip a field. */
+  const validateStep = (key: WizardStep): boolean => {
+    const next: Record<string, string> = {};
+
+    if (key === 'type' && !clientId) next['clientId'] = 'Choose a client';
+
+    if (key === 'dates') {
+      if (issueDate.trim() && !ISO_DATE.test(issueDate.trim())) {
+        next['issueDate'] = 'Use YYYY-MM-DD';
+      }
+      if (docType === 'estimate') {
+        if (validUntil.trim() && !ISO_DATE.test(validUntil.trim())) {
+          next['validUntil'] = 'Use YYYY-MM-DD';
+        }
+      } else if (dueDate.trim()) {
+        if (!ISO_DATE.test(dueDate.trim())) {
+          next['dueDate'] = 'Use YYYY-MM-DD';
+        } else if (
+          issueDate.trim() &&
+          ISO_DATE.test(issueDate.trim()) &&
+          dueDate.trim() < issueDate.trim()
+        ) {
+          next['dueDate'] = 'Due date cannot be before the issue date';
+        }
+      }
+    }
+
+    if (key === 'lines') {
+      let valid = 0;
+      items.forEach((item, index) => {
+        const description = item.description.trim();
+        if (!description) next[`description-${index}`] = 'Add a description';
+        const quantity = parseQuantity(item.quantity);
+        if (quantity === null || quantity <= 0) next[`quantity-${index}`] = 'Enter a quantity';
+        const unitPrice = parseAmountToMinor(item.unitPrice, currency);
+        if (unitPrice === null) next[`unitPrice-${index}`] = 'Enter a price';
+        const discountBp = parsePercentToBasisPoints(item.discount);
+        if (discountBp === null) next[`discount-${index}`] = '0 to 100';
+        if (
+          description &&
+          quantity !== null &&
+          quantity > 0 &&
+          unitPrice !== null &&
+          discountBp !== null
+        ) {
+          valid += 1;
+        }
+      });
+      if (valid === 0) next['items'] = 'Add at least one line';
+    }
+
+    if (key === 'pricing') {
+      if (taxRateBp === null) next['taxRate'] = 'Tax rate is 0 to 100';
+      if (discountType !== 'none' && !invoiceDiscount) {
+        next['discount'] = 'Check the discount value';
+      }
+    }
+
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const goNext = () => {
+    if (onSideStep) {
+      setErrors({});
+      setSideVisit(false);
+      setStepKey('review');
+      return;
+    }
+    if (!validateStep(step)) return;
+    setSideVisit(false);
+    setStepKey(sequence[stepPosition + 1] ?? step);
+  };
+
+  const goBack = () => {
+    setErrors({});
+    setSideVisit(false);
+    if (onSideStep) {
+      setStepKey('review');
+      return;
+    }
+    if (stepPosition > 0) {
+      setStepKey(sequence[stepPosition - 1] ?? sequence[0] ?? 'type');
+      return;
+    }
+    close();
+  };
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/invoices'));
+
+  /** A save that fails validation goes back to the screen that owns the field. */
+  const stepForErrors = (keys: string[]): WizardStep => {
+    const matches = (test: (key: string) => boolean) => keys.some(test);
+    if (matches((key) => key === 'clientId')) return 'type';
+    if (matches((key) => key === 'issueDate' || key === 'dueDate' || key === 'validUntil')) {
+      return 'dates';
+    }
+    if (
+      matches((key) => key === 'items' || /^(description|quantity|unitPrice|discount)-/.test(key))
+    ) {
+      return 'lines';
+    }
+    if (matches((key) => key === 'taxRate' || key === 'discount')) return 'pricing';
+    return 'review';
   };
 
   /**
@@ -458,8 +687,14 @@ export default function DocumentEditorScreen() {
   const save = async () => {
     setFormError(null);
     setNotice(null);
-    const body = buildPayload();
-    if (!body) return;
+    const { body, errors: found } = buildPayload();
+    if (!body) {
+      if (!editingId) {
+        setSideVisit(true);
+        setStepKey(stepForErrors(Object.keys(found)));
+      }
+      return;
+    }
     // An edit must keep the draft's device ID: sync finds it by that ID, so a
     // fresh one would be stored as a second document instead of an update.
     const clientUuid = editingId
@@ -494,6 +729,7 @@ export default function DocumentEditorScreen() {
 
   const loadingDraft = Boolean(editingId) && existing.isLoading && !hydrated;
   const loadingProfile = !editingId && profile.isLoading && !defaultsApplied;
+  const ready = !loadingDraft && !loadingProfile && !(editingId && existing.isError);
 
   const savedForCurrency = (savedItems.data?.savedItems ?? []).filter(
     (item) => item.currency === currency,
@@ -501,6 +737,503 @@ export default function DocumentEditorScreen() {
   const unbilledForCurrency = (unbilledExpenses.data?.expenses ?? []).filter(
     (expense) =>
       expense.currency === currency && !items.some((item) => item.expenseIds?.includes(expense.id)),
+  );
+
+  const clientBlock = (
+    <View style={styles.section}>
+      <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Client</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose a client"
+        onPress={() => setPickerOpen(true)}
+        style={[
+          styles.clientRow,
+          {
+            backgroundColor: colors.surface,
+            borderColor: errors['clientId'] ? colors.danger : colors.border,
+          },
+        ]}
+      >
+        <View style={styles.clientText}>
+          <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
+            {clientName || 'Choose a client'}
+          </Text>
+          <Text style={[styles.clientHint, { color: colors.textMuted }]}>
+            {clientName ? 'Tap to change' : 'From your client book'}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </Pressable>
+      {errors['clientId'] ? (
+        <Text style={[styles.error, { color: colors.danger }]}>{errors['clientId']}</Text>
+      ) : null}
+    </View>
+  );
+
+  const projectBlock = canSeeProjects ? (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Project</Text>
+        {projectId ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Remove the project from this draft"
+            onPress={() => setProjectId(null)}
+            hitSlop={8}
+          >
+            <Text style={[styles.link, { color: colors.accent }]}>Remove</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose a project"
+        onPress={() => setProjectOpen(true)}
+        style={[
+          styles.clientRow,
+          {
+            backgroundColor: colors.surface,
+            borderColor: errors['projectId'] ? colors.danger : colors.border,
+          },
+        ]}
+      >
+        <View style={styles.clientText}>
+          <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
+            {projectDetail.data?.project.name ?? 'No project'}
+          </Text>
+          <Text style={[styles.clientHint, { color: colors.textMuted }]}>
+            {projectId ? 'Tap to change' : 'Link tracked time to this draft'}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </Pressable>
+      {errors['projectId'] ? (
+        <Text style={[styles.error, { color: colors.danger }]}>{errors['projectId']}</Text>
+      ) : null}
+      {projectId ? (
+        <View
+          style={[styles.timeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <View style={styles.clientText}>
+            <Text style={[styles.clientName, { color: colors.text }]}>Add unbilled time</Text>
+            <Text style={[styles.clientHint, { color: colors.textMuted }]}>
+              {projectDetail.isLoading
+                ? 'Checking tracked time…'
+                : (projectDetail.data?.time.unbilledMinutes ?? 0) > 0
+                  ? `${formatMinutes(projectDetail.data?.time.unbilledMinutes ?? 0)} unbilled · ${formatMoney(projectDetail.data?.time.unbilledValueMinor ?? 0, currency)}`
+                  : 'No unbilled time on this project'}
+            </Text>
+          </View>
+          <Switch
+            value={addTime}
+            onValueChange={setAddTime}
+            disabled={(projectDetail.data?.time.unbilledMinutes ?? 0) === 0}
+            accessibilityLabel="Add unbilled time"
+            trackColor={{ true: colors.accentSoft, false: colors.surfaceMuted }}
+            thumbColor={addTime ? colors.accent : colors.surface}
+          />
+        </View>
+      ) : null}
+      <Text style={[styles.hint, { color: colors.textMuted }]}>
+        Unbilled hours are added as lines when you save.
+      </Text>
+    </View>
+  ) : null;
+
+  const datesBlock = (
+    <View style={styles.section}>
+      <View style={styles.dateRow}>
+        <TextField
+          label="Issue date"
+          value={issueDate}
+          onChangeText={setIssueDate}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+          autoCorrect={false}
+          error={errors['issueDate']}
+        />
+        <TextField
+          label={docType === 'estimate' ? 'Valid until' : 'Due date'}
+          value={docType === 'estimate' ? validUntil : dueDate}
+          onChangeText={docType === 'estimate' ? setValidUntil : setDueDate}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+          autoCorrect={false}
+          error={errors[docType === 'estimate' ? 'validUntil' : 'dueDate']}
+        />
+      </View>
+      <TextField
+        label="Reference"
+        value={reference}
+        onChangeText={setReference}
+        placeholder="Project or PO number"
+        autoCapitalize="characters"
+      />
+    </View>
+  );
+
+  const linesBlock = (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Lines</Text>
+        <View style={styles.headerLinks}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a billable expense"
+            onPress={() => setExpensesOpen(true)}
+            hitSlop={8}
+          >
+            <Text style={[styles.link, { color: colors.accent }]}>Expenses</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Saved line items"
+            onPress={() => setSavedOpen(true)}
+            hitSlop={8}
+          >
+            <Text style={[styles.link, { color: colors.accent }]}>Saved items</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {items.map((item, index) => (
+        <Card key={item.key} style={styles.itemCard}>
+          <View style={styles.itemHeader}>
+            <Text style={[styles.itemIndex, { color: colors.textMuted }]}>Line {index + 1}</Text>
+            {items.length > 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove line ${index + 1}`}
+                onPress={() => removeItem(item.key)}
+                hitSlop={8}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <TextField
+            value={item.description}
+            onChangeText={(value) => updateItem(item.key, { description: value })}
+            placeholder="What are you charging for?"
+            error={errors[`description-${index}`]}
+          />
+
+          <View style={styles.amountRow}>
+            <View style={styles.amountField}>
+              <TextField
+                label="Qty"
+                value={item.quantity}
+                onChangeText={(value) => updateItem(item.key, { quantity: value })}
+                placeholder="1"
+                keyboardType="decimal-pad"
+                error={errors[`quantity-${index}`]}
+              />
+            </View>
+            <View style={styles.amountField}>
+              <TextField
+                label={`Price (${currency})`}
+                value={item.unitPrice}
+                onChangeText={(value) => updateItem(item.key, { unitPrice: value })}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+                error={errors[`unitPrice-${index}`]}
+              />
+            </View>
+            <View style={styles.discountField}>
+              <TextField
+                label="Disc %"
+                value={item.discount}
+                onChangeText={(value) => updateItem(item.key, { discount: value })}
+                placeholder="0"
+                keyboardType="decimal-pad"
+                error={errors[`discount-${index}`]}
+              />
+            </View>
+          </View>
+
+          {canSaveItems ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Save line ${index + 1} for reuse`}
+              onPress={() => saveLine(item)}
+              hitSlop={8}
+              style={styles.saveLine}
+            >
+              <Ionicons name="bookmark-outline" size={14} color={colors.accent} />
+              <Text style={[styles.link, { color: colors.accent }]}>Save line</Text>
+            </Pressable>
+          ) : null}
+        </Card>
+      ))}
+
+      {errors['items'] ? (
+        <Text style={[styles.error, { color: colors.danger }]}>{errors['items']}</Text>
+      ) : null}
+
+      <Button
+        title="Add a line"
+        variant="secondary"
+        onPress={() => setItems((current) => [...current, blankItem()])}
+      />
+    </View>
+  );
+
+  const pricingBlock = (
+    <Card style={styles.summaryCard}>
+      <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Discount and tax</Text>
+      <Segmented
+        options={DISCOUNT_OPTIONS}
+        value={discountType}
+        onChange={setDiscountType}
+        accessibilityLabel="Discount type"
+      />
+      {discountType !== 'none' ? (
+        <TextField
+          label={discountType === 'percent' ? 'Discount %' : `Discount (${currency})`}
+          value={discountValue}
+          onChangeText={setDiscountValue}
+          placeholder={discountType === 'percent' ? '10' : '0.00'}
+          keyboardType="decimal-pad"
+          error={errors['discount']}
+        />
+      ) : null}
+
+      <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Tax mode</Text>
+      <Segmented
+        options={TAX_OPTIONS}
+        value={taxMode}
+        onChange={setTaxMode}
+        accessibilityLabel="Tax mode"
+      />
+      <TextField
+        label="Tax rate %"
+        value={taxRate}
+        onChangeText={setTaxRate}
+        placeholder="0"
+        keyboardType="decimal-pad"
+        error={errors['taxRate']}
+        hint={
+          taxMode === 'exempt'
+            ? 'No tax is charged on this document, whatever the rate says.'
+            : taxMode === 'included'
+              ? 'Prices already include tax; the tax is taken out of the total.'
+              : 'Tax is added on top of the discounted subtotal.'
+        }
+      />
+      {(profile.data?.business.taxPresets.length ?? 0) > 0 ? (
+        <View style={styles.presetRow}>
+          {profile.data?.business.taxPresets.map((preset) => (
+            <FilterChip
+              key={`${preset.name}-${preset.rateBp}`}
+              label={`${preset.name} · ${preset.rateBp / 100}%`}
+              selected={taxRateBp === preset.rateBp}
+              onPress={() => setTaxRate(String(preset.rateBp / 100))}
+            />
+          ))}
+        </View>
+      ) : null}
+      {profile.data?.business.taxPresets.some((preset) => preset.note) ? (
+        <Text style={[styles.footerHint, { color: colors.textMuted }]}>
+          {profile.data?.business.taxPresets.find((preset) => preset.note)?.note}
+        </Text>
+      ) : null}
+    </Card>
+  );
+
+  const totalsCard = (
+    <Card style={styles.summaryCard}>
+      {totals ? (
+        <TotalsBlock totals={totals} currency={currency} taxMode={taxMode} />
+      ) : (
+        <Text style={[styles.muted, { color: colors.textMuted }]}>
+          Add a line with a price to see the total.
+        </Text>
+      )}
+    </Card>
+  );
+
+  const notesBlock = (
+    <View style={styles.section}>
+      <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Notes and terms</Text>
+      <TextField
+        label="Notes"
+        value={notes}
+        onChangeText={setNotes}
+        placeholder="A note for your client"
+        multiline
+      />
+      <View style={styles.refineRow}>
+        <Text style={[styles.refineLabel, { color: colors.textMuted }]}>Refine notes with AI</Text>
+        {consent.state === 'needs' ? (
+          <AiConsentCard onAccept={consent.accept} />
+        ) : consent.state === 'given' ? (
+          <View style={styles.refineChips}>
+            {REFINE_TONES.map((tone) => (
+              <FilterChip
+                key={tone.value}
+                label={tone.label}
+                selected={false}
+                onPress={() => void refineNotes(tone.value)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {refine.isPending ? (
+          <Text style={[styles.footerHint, { color: colors.textMuted }]}>Rewriting…</Text>
+        ) : refineNotice ? (
+          <Text style={[styles.footerHint, { color: colors.textMuted }]}>{refineNotice}</Text>
+        ) : null}
+      </View>
+      <TextField
+        label="Terms"
+        value={terms}
+        onChangeText={setTerms}
+        placeholder="Payment terms"
+        multiline
+      />
+    </View>
+  );
+
+  /** The review can open any single part of the draft and come back to it. */
+  const reviewLinks: { key: WizardStep; label: string }[] = [
+    { key: 'type', label: 'Client' },
+    { key: 'dates', label: 'Dates' },
+    ...(canSeeProjects ? [{ key: 'project' as const, label: 'Project' }] : []),
+    { key: 'pricing', label: 'Discount and tax' },
+    { key: 'notes', label: 'Notes' },
+  ];
+
+  const firstName = clientName.trim().split(' ')[0] ?? '';
+  const stepTitle =
+    repeat && step === 'lines' && firstName ? `What's new for ${firstName}?` : STEP_TITLES[step];
+  const stepHint =
+    repeat && step === 'lines'
+      ? 'Their last invoice is filled in. Change a quantity, add a line, or remove what does not apply.'
+      : STEP_HINTS[step];
+
+  const dueLabel = docType === 'estimate' ? 'Valid until' : 'Due';
+  const dueValue = docType === 'estimate' ? validUntil : dueDate;
+  const reviewBlock = (
+    <>
+      <Card style={styles.summaryCard}>
+        <View style={styles.reviewRow}>
+          <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Document</Text>
+          <Text style={[styles.reviewValue, { color: colors.text }]}>
+            {DOCUMENT_TITLES[docType]}
+          </Text>
+        </View>
+        <View style={styles.reviewRow}>
+          <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Client</Text>
+          <Text style={[styles.reviewValue, { color: colors.text }]}>
+            {clientName || 'No client'}
+          </Text>
+        </View>
+        {projectId && projectDetail.data?.project.name ? (
+          <View style={styles.reviewRow}>
+            <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Project</Text>
+            <Text style={[styles.reviewValue, { color: colors.text }]}>
+              {projectDetail.data.project.name}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.reviewRow}>
+          <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Issued</Text>
+          <Text style={[styles.reviewValue, { color: colors.text }]}>{issueDate || 'Today'}</Text>
+        </View>
+        <View style={styles.reviewRow}>
+          <Text style={[styles.reviewKey, { color: colors.textMuted }]}>{dueLabel}</Text>
+          <Text style={[styles.reviewValue, { color: colors.text }]}>
+            {dueValue || 'Business default'}
+          </Text>
+        </View>
+        {reference.trim() ? (
+          <View style={styles.reviewRow}>
+            <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Reference</Text>
+            <Text style={[styles.reviewValue, { color: colors.text }]}>{reference.trim()}</Text>
+          </View>
+        ) : null}
+      </Card>
+
+      <Card style={styles.summaryCard}>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Lines</Text>
+        {items.map((item) => {
+          const description = item.description.trim();
+          if (!description) return null;
+          const quantity = parseQuantity(item.quantity);
+          const unitPrice = parseAmountToMinor(item.unitPrice, currency);
+          return (
+            <View key={item.key} style={styles.reviewRow}>
+              <Text style={[styles.reviewLine, { color: colors.text }]} numberOfLines={2}>
+                {description}
+              </Text>
+              <Text style={[styles.reviewValue, { color: colors.text }]}>
+                {quantity !== null && unitPrice !== null
+                  ? `${quantity} × ${formatMoney(unitPrice, currency)}`
+                  : unitPrice !== null
+                    ? formatMoney(unitPrice, currency)
+                    : '—'}
+              </Text>
+            </View>
+          );
+        })}
+        {invoiceDiscount ? (
+          <View style={styles.reviewRow}>
+            <Text style={[styles.reviewKey, { color: colors.textMuted }]}>
+              Discount on the whole document
+            </Text>
+            <Text style={[styles.reviewValue, { color: colors.text }]}>
+              {invoiceDiscount.type === 'percent'
+                ? `${invoiceDiscount.valueBp / 100}%`
+                : formatMoney(invoiceDiscount.valueMinor, currency)}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.reviewRow}>
+          <Text style={[styles.reviewKey, { color: colors.textMuted }]}>Tax</Text>
+          <Text style={[styles.reviewValue, { color: colors.text }]}>
+            {taxMode === 'exempt' ? 'Exempt' : `${taxRateBp ?? 0}% ${taxMode}`}
+          </Text>
+        </View>
+      </Card>
+
+      {totalsCard}
+
+      <Card style={styles.summaryCard}>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Change something</Text>
+        <View style={styles.reviewLinks}>
+          {reviewLinks.map((link) => (
+            <FilterChip
+              key={link.key}
+              label={link.label}
+              selected={false}
+              onPress={() => {
+                setErrors({});
+                setSideVisit(true);
+                setStepKey(link.key);
+              }}
+            />
+          ))}
+        </View>
+      </Card>
+
+      {notes.trim() ? (
+        <Card style={styles.summaryCard}>
+          <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Notes</Text>
+          <Text style={[styles.muted, { color: colors.text }]}>{notes.trim()}</Text>
+        </Card>
+      ) : null}
+      {terms.trim() ? (
+        <Card style={styles.summaryCard}>
+          <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Terms</Text>
+          <Text style={[styles.muted, { color: colors.text }]}>{terms.trim()}</Text>
+        </Card>
+      ) : null}
+
+      <Text style={[styles.footerHint, { color: colors.textMuted }]}>
+        Saving keeps this as a draft. Numbers are assigned when you issue the document.
+      </Text>
+    </>
   );
 
   return (
@@ -512,19 +1245,23 @@ export default function DocumentEditorScreen() {
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.topBar}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/invoices'))}
+              onPress={close}
               hitSlop={12}
             >
               <Ionicons name="close" size={24} color={colors.text} />
             </Pressable>
             <Text style={[styles.title, { color: colors.text }]}>
-              {editingId ? `Edit ${DOCUMENT_TITLES[docType].toLowerCase()}` : 'New document'}
+              {editingId
+                ? `Edit ${DOCUMENT_TITLES[docType].toLowerCase()}`
+                : `New ${DOCUMENT_TITLES[docType].toLowerCase()}`}
             </Text>
             <View style={styles.topSpacer} />
           </View>
@@ -553,377 +1290,19 @@ export default function DocumentEditorScreen() {
                 style={styles.retry}
               />
             </Card>
-          ) : (
+          ) : editingId ? (
             <>
-              {editingId ? (
-                <Text style={[styles.typeLabel, { color: colors.textMuted }]}>
-                  {DOCUMENT_TITLES[docType]}
-                </Text>
-              ) : (
-                <Segmented
-                  options={DOC_TYPE_OPTIONS}
-                  value={docType}
-                  onChange={setDocType}
-                  accessibilityLabel="Document type"
-                />
-              )}
+              <Text style={[styles.typeLabel, { color: colors.textMuted }]}>
+                {DOCUMENT_TITLES[docType]}
+              </Text>
 
-              <View style={styles.section}>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Client</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose a client"
-                  onPress={() => setPickerOpen(true)}
-                  style={[
-                    styles.clientRow,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: errors['clientId'] ? colors.danger : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.clientText}>
-                    <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
-                      {clientName || 'Choose a client'}
-                    </Text>
-                    <Text style={[styles.clientHint, { color: colors.textMuted }]}>
-                      {clientName ? 'Tap to change' : 'From your client book'}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                </Pressable>
-                {errors['clientId'] ? (
-                  <Text style={[styles.error, { color: colors.danger }]}>{errors['clientId']}</Text>
-                ) : null}
-              </View>
-
-              {canSeeProjects ? (
-                <View style={styles.section}>
-                  <View style={styles.sectionHeader}>
-                    <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Project</Text>
-                    {projectId ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Remove the project from this draft"
-                        onPress={() => setProjectId(null)}
-                        hitSlop={8}
-                      >
-                        <Text style={[styles.link, { color: colors.accent }]}>Remove</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Choose a project"
-                    onPress={() => setProjectOpen(true)}
-                    style={[
-                      styles.clientRow,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: errors['projectId'] ? colors.danger : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.clientText}>
-                      <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
-                        {projectDetail.data?.project.name ?? 'No project'}
-                      </Text>
-                      <Text style={[styles.clientHint, { color: colors.textMuted }]}>
-                        {projectId ? 'Tap to change' : 'Link tracked time to this draft'}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                  </Pressable>
-                  {errors['projectId'] ? (
-                    <Text style={[styles.error, { color: colors.danger }]}>
-                      {errors['projectId']}
-                    </Text>
-                  ) : null}
-                  {projectId ? (
-                    <View
-                      style={[
-                        styles.timeRow,
-                        { backgroundColor: colors.surface, borderColor: colors.border },
-                      ]}
-                    >
-                      <View style={styles.clientText}>
-                        <Text style={[styles.clientName, { color: colors.text }]}>
-                          Add unbilled time
-                        </Text>
-                        <Text style={[styles.clientHint, { color: colors.textMuted }]}>
-                          {projectDetail.isLoading
-                            ? 'Checking tracked time…'
-                            : (projectDetail.data?.time.unbilledMinutes ?? 0) > 0
-                              ? `${formatMinutes(projectDetail.data?.time.unbilledMinutes ?? 0)} unbilled · ${formatMoney(projectDetail.data?.time.unbilledValueMinor ?? 0, currency)}`
-                              : 'No unbilled time on this project'}
-                        </Text>
-                      </View>
-                      <Switch
-                        value={addTime}
-                        onValueChange={setAddTime}
-                        disabled={(projectDetail.data?.time.unbilledMinutes ?? 0) === 0}
-                        accessibilityLabel="Add unbilled time"
-                        trackColor={{ true: colors.accentSoft, false: colors.surfaceMuted }}
-                        thumbColor={addTime ? colors.accent : colors.surface}
-                      />
-                    </View>
-                  ) : null}
-                  <Text style={[styles.hint, { color: colors.textMuted }]}>
-                    Unbilled hours are added as lines when you save.
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.dateRow}>
-                <TextField
-                  label="Issue date"
-                  value={issueDate}
-                  onChangeText={setIssueDate}
-                  placeholder="YYYY-MM-DD"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  error={errors['issueDate']}
-                />
-                <TextField
-                  label={docType === 'estimate' ? 'Valid until' : 'Due date'}
-                  value={docType === 'estimate' ? validUntil : dueDate}
-                  onChangeText={docType === 'estimate' ? setValidUntil : setDueDate}
-                  placeholder="YYYY-MM-DD"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  error={errors[docType === 'estimate' ? 'validUntil' : 'dueDate']}
-                />
-              </View>
-
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Lines</Text>
-                  <View style={styles.headerLinks}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Add a billable expense"
-                      onPress={() => setExpensesOpen(true)}
-                      hitSlop={8}
-                    >
-                      <Text style={[styles.link, { color: colors.accent }]}>Expenses</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Saved line items"
-                      onPress={() => setSavedOpen(true)}
-                      hitSlop={8}
-                    >
-                      <Text style={[styles.link, { color: colors.accent }]}>Saved items</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {items.map((item, index) => (
-                  <Card key={item.key} style={styles.itemCard}>
-                    <View style={styles.itemHeader}>
-                      <Text style={[styles.itemIndex, { color: colors.textMuted }]}>
-                        Line {index + 1}
-                      </Text>
-                      {items.length > 1 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remove line ${index + 1}`}
-                          onPress={() => removeItem(item.key)}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
-                        </Pressable>
-                      ) : null}
-                    </View>
-
-                    <TextField
-                      value={item.description}
-                      onChangeText={(value) => updateItem(item.key, { description: value })}
-                      placeholder="What are you charging for?"
-                      error={errors[`description-${index}`]}
-                    />
-
-                    <View style={styles.amountRow}>
-                      <View style={styles.amountField}>
-                        <TextField
-                          label="Qty"
-                          value={item.quantity}
-                          onChangeText={(value) => updateItem(item.key, { quantity: value })}
-                          placeholder="1"
-                          keyboardType="decimal-pad"
-                          error={errors[`quantity-${index}`]}
-                        />
-                      </View>
-                      <View style={styles.amountField}>
-                        <TextField
-                          label={`Price (${currency})`}
-                          value={item.unitPrice}
-                          onChangeText={(value) => updateItem(item.key, { unitPrice: value })}
-                          placeholder="0.00"
-                          keyboardType="decimal-pad"
-                          error={errors[`unitPrice-${index}`]}
-                        />
-                      </View>
-                      <View style={styles.discountField}>
-                        <TextField
-                          label="Disc %"
-                          value={item.discount}
-                          onChangeText={(value) => updateItem(item.key, { discount: value })}
-                          placeholder="0"
-                          keyboardType="decimal-pad"
-                          error={errors[`discount-${index}`]}
-                        />
-                      </View>
-                    </View>
-
-                    {canSaveItems ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Save line ${index + 1} for reuse`}
-                        onPress={() => saveLine(item)}
-                        hitSlop={8}
-                        style={styles.saveLine}
-                      >
-                        <Ionicons name="bookmark-outline" size={14} color={colors.accent} />
-                        <Text style={[styles.link, { color: colors.accent }]}>Save line</Text>
-                      </Pressable>
-                    ) : null}
-                  </Card>
-                ))}
-
-                {errors['items'] ? (
-                  <Text style={[styles.error, { color: colors.danger }]}>{errors['items']}</Text>
-                ) : null}
-
-                <Button
-                  title="Add a line"
-                  variant="secondary"
-                  onPress={() => setItems((current) => [...current, blankItem()])}
-                />
-              </View>
-
-              <Card style={styles.summaryCard}>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
-                  Discount and tax
-                </Text>
-                <Segmented
-                  options={DISCOUNT_OPTIONS}
-                  value={discountType}
-                  onChange={setDiscountType}
-                  accessibilityLabel="Discount type"
-                />
-                {discountType !== 'none' ? (
-                  <TextField
-                    label={discountType === 'percent' ? 'Discount %' : `Discount (${currency})`}
-                    value={discountValue}
-                    onChangeText={setDiscountValue}
-                    placeholder={discountType === 'percent' ? '10' : '0.00'}
-                    keyboardType="decimal-pad"
-                    error={errors['discount']}
-                  />
-                ) : null}
-
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Tax mode</Text>
-                <Segmented
-                  options={TAX_OPTIONS}
-                  value={taxMode}
-                  onChange={setTaxMode}
-                  accessibilityLabel="Tax mode"
-                />
-                <TextField
-                  label="Tax rate %"
-                  value={taxRate}
-                  onChangeText={setTaxRate}
-                  placeholder="0"
-                  keyboardType="decimal-pad"
-                  error={errors['taxRate']}
-                  hint={
-                    taxMode === 'exempt'
-                      ? 'No tax is charged on this document, whatever the rate says.'
-                      : taxMode === 'included'
-                        ? 'Prices already include tax; the tax is taken out of the total.'
-                        : 'Tax is added on top of the discounted subtotal.'
-                  }
-                />
-                {(profile.data?.business.taxPresets.length ?? 0) > 0 ? (
-                  <View style={styles.presetRow}>
-                    {profile.data?.business.taxPresets.map((preset) => (
-                      <FilterChip
-                        key={`${preset.name}-${preset.rateBp}`}
-                        label={`${preset.name} · ${preset.rateBp / 100}%`}
-                        selected={taxRateBp === preset.rateBp}
-                        onPress={() => setTaxRate(String(preset.rateBp / 100))}
-                      />
-                    ))}
-                  </View>
-                ) : null}
-                {profile.data?.business.taxPresets.some((preset) => preset.note) ? (
-                  <Text style={[styles.footerHint, { color: colors.textMuted }]}>
-                    {profile.data?.business.taxPresets.find((preset) => preset.note)?.note}
-                  </Text>
-                ) : null}
-              </Card>
-
-              <Card style={styles.summaryCard}>
-                {totals ? (
-                  <TotalsBlock totals={totals} currency={currency} taxMode={taxMode} />
-                ) : (
-                  <Text style={[styles.muted, { color: colors.textMuted }]}>
-                    Add a line with a price to see the total.
-                  </Text>
-                )}
-              </Card>
-
-              <View style={styles.section}>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Details</Text>
-                <TextField
-                  label="Reference"
-                  value={reference}
-                  onChangeText={setReference}
-                  placeholder="Project or PO number"
-                  autoCapitalize="characters"
-                />
-                <TextField
-                  label="Notes"
-                  value={notes}
-                  onChangeText={setNotes}
-                  placeholder="A note for your client"
-                  multiline
-                />
-                <View style={styles.refineRow}>
-                  <Text style={[styles.refineLabel, { color: colors.textMuted }]}>
-                    Refine notes with AI
-                  </Text>
-                  {consent.state === 'needs' ? (
-                    <AiConsentCard onAccept={consent.accept} />
-                  ) : consent.state === 'given' ? (
-                    <View style={styles.refineChips}>
-                      {REFINE_TONES.map((tone) => (
-                        <FilterChip
-                          key={tone.value}
-                          label={tone.label}
-                          selected={false}
-                          onPress={() => void refineNotes(tone.value)}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-                  {refine.isPending ? (
-                    <Text style={[styles.footerHint, { color: colors.textMuted }]}>Rewriting…</Text>
-                  ) : refineNotice ? (
-                    <Text style={[styles.footerHint, { color: colors.textMuted }]}>
-                      {refineNotice}
-                    </Text>
-                  ) : null}
-                </View>
-                <TextField
-                  label="Terms"
-                  value={terms}
-                  onChangeText={setTerms}
-                  placeholder="Payment terms"
-                  multiline
-                />
-              </View>
+              {clientBlock}
+              {projectBlock}
+              {datesBlock}
+              {linesBlock}
+              {pricingBlock}
+              {totalsCard}
+              {notesBlock}
 
               {formError ? (
                 <Text style={[styles.error, { color: colors.danger }]}>{formError}</Text>
@@ -935,8 +1314,108 @@ export default function DocumentEditorScreen() {
                 Numbers are assigned when you issue the document, not before.
               </Text>
             </>
+          ) : (
+            <>
+              <Text style={[styles.stepTitle, { color: colors.text }]}>{stepTitle}</Text>
+              <Text style={[styles.stepHint, { color: colors.textMuted }]}>{stepHint}</Text>
+
+              {repeat ? (
+                <View
+                  style={[
+                    styles.repeatNote,
+                    { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+                  ]}
+                >
+                  <Ionicons name="sparkles-outline" size={16} color={colors.accent} />
+                  <Text style={[styles.repeatText, { color: colors.accent }]}>
+                    {repeat.source.number
+                      ? `Filled in from ${repeat.source.number}`
+                      : 'Filled in from their last document'}
+                    {repeat.invoiceCount > 1 ? ` · ${repeat.invoiceCount} invoices so far` : ''}
+                    {repeat.sameLinesEachTime ? ' · same lines as usual' : ''}
+                    {` · ${repeat.taxRateBp > 0 ? `${repeat.taxRateBp / 100}% tax` : 'no tax'}`}
+                  </Text>
+                </View>
+              ) : null}
+
+              {step === 'type' ? (
+                <>
+                  <Segmented
+                    options={DOC_TYPE_OPTIONS}
+                    value={docType}
+                    onChange={setDocType}
+                    accessibilityLabel="Document type"
+                  />
+                  {clientBlock}
+                </>
+              ) : null}
+              {step === 'dates' ? datesBlock : null}
+              {step === 'lines' ? linesBlock : null}
+              {step === 'project' ? projectBlock : null}
+              {step === 'pricing' ? pricingBlock : null}
+              {step === 'notes' ? notesBlock : null}
+              {step === 'review' ? reviewBlock : null}
+            </>
           )}
         </ScrollView>
+
+        {!editingId && ready ? (
+          <View
+            style={[
+              styles.footer,
+              { backgroundColor: colors.surface, borderTopColor: colors.border },
+            ]}
+          >
+            <View style={styles.progressTrack}>
+              {sequence.map((key, index) => (
+                <View
+                  key={key}
+                  style={[
+                    styles.progressSegment,
+                    {
+                      backgroundColor: index <= stepPosition ? colors.accent : colors.surfaceMuted,
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+            <View style={styles.progressRow}>
+              <Text style={[styles.progressLabel, { color: colors.textMuted }]}>
+                {onSideStep
+                  ? 'Editing one part of the draft'
+                  : `Step ${stepPosition + 1} of ${sequence.length}`}
+              </Text>
+              <Text style={[styles.progressLabel, { color: colors.textMuted }]}>{stepTitle}</Text>
+            </View>
+
+            {formError ? (
+              <Text style={[styles.error, { color: colors.danger }]}>{formError}</Text>
+            ) : null}
+
+            <View style={styles.footerActions}>
+              <Button
+                title={!onSideStep && stepPosition === 0 ? 'Cancel' : 'Back'}
+                variant="secondary"
+                onPress={goBack}
+                style={styles.footerButton}
+              />
+              {step === 'review' && !onSideStep ? (
+                <Button
+                  title="Save draft"
+                  onPress={() => void save()}
+                  loading={busy}
+                  style={styles.footerButton}
+                />
+              ) : (
+                <Button
+                  title={onSideStep ? 'Done' : 'Continue'}
+                  onPress={goNext}
+                  style={styles.footerButton}
+                />
+              )}
+            </View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
 
       <ClientPicker
@@ -1102,6 +1581,12 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
   },
+  stepTitle: {
+    ...typeScale.title,
+  },
+  stepHint: {
+    ...typeScale.small,
+  },
   typeLabel: {
     ...typeScale.small,
     textTransform: 'uppercase',
@@ -1233,5 +1718,73 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+  },
+  repeatNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  repeatText: {
+    ...typeScale.small,
+    flex: 1,
+  },
+  reviewLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  reviewKey: {
+    ...typeScale.small,
+    flexShrink: 0,
+  },
+  reviewLine: {
+    ...typeScale.body,
+    flex: 1,
+  },
+  reviewValue: {
+    ...typeScale.bodyStrong,
+    flex: 1,
+    textAlign: 'right',
+  },
+  footer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    gap: spacing.sm,
+  },
+  progressTrack: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  progressLabel: {
+    ...typeScale.small,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  footerButton: {
+    flex: 1,
   },
 });

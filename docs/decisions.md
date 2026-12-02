@@ -110,7 +110,7 @@ repeating while new documents arrive.
 ### Still open
 
 - Final name check against app stores, trademark databases and `.com`/`.app` domains.
-- A real Android phone for dev-build testing (voice and notifications).
+- A real Android phone for dev-build testing (PDF sharing and notifications).
 - Accounts: MongoDB Atlas, Google AI Studio, Expo, Render, Netlify.
 
 ## 23 November 2026 — Week 4
