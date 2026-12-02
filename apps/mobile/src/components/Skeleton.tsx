@@ -90,7 +90,7 @@ export function SkeletonHome() {
           <Skeleton key={index} width={52} height={52} round={radius.pill} />
         ))}
       </View>
-      <Skeleton height={172} round={radius.card} />
+      <Skeleton height={206} round={radius.card} />
       <View style={styles.homeHeader}>
         <Skeleton width="45%" height={32} round={radius.pill} />
         <Skeleton width={60} height={16} />

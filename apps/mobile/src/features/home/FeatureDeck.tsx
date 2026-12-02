@@ -62,8 +62,44 @@ function DeckTile({ item }: { item: DeckItem }) {
   );
 }
 
+/** The fifth feature of a theme, as a full-width row under the grid. */
+function DeckRow({ item }: { item: DeckItem }) {
+  const { colors } = useTheme();
+
+  return (
+    <PressableScale
+      onPress={item.onPress}
+      scaleTo={0.98}
+      accessibilityLabel={`${item.title}. ${item.value}${item.hint ? `. ${item.hint}` : ''}`}
+    >
+      <View style={[styles.row, { backgroundColor: colors.surfaceMuted }]}>
+        <View style={[styles.icon, { backgroundColor: colors.neonSoft }]}>
+          <Ionicons name={item.icon} size={14} color={colors.neonText} />
+        </View>
+        <Text style={[styles.rowTitle, { color: colors.textMuted }]} numberOfLines={1}>
+          {item.title}
+        </Text>
+        <Text style={[styles.rowValue, { color: colors.text }]} numberOfLines={1}>
+          {item.value}
+        </Text>
+        {item.badge ? (
+          <View style={[styles.badge, { backgroundColor: colors.neonSoft }]}>
+            <Text style={[styles.badgeText, { color: colors.neonText }]} numberOfLines={1}>
+              {item.badge}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </PressableScale>
+  );
+}
+
 function DeckCard({ page }: { page: DeckPage }) {
   const { colors } = useTheme();
+  // Four tiles read best in a 2 by 2, and a fifth sits under them as a row, so
+  // a theme with five features still needs no swipe to reach all of them.
+  const gridItems = page.items.slice(0, 4);
+  const extra = page.items[4];
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -90,19 +126,22 @@ function DeckCard({ page }: { page: DeckPage }) {
       </View>
 
       <View style={styles.grid}>
-        {page.items.map((item) => (
+        {gridItems.map((item) => (
           <DeckTile key={item.key} item={item} />
         ))}
       </View>
+
+      {extra ? <DeckRow item={extra} /> : null}
     </View>
   );
 }
 
 /**
- * Every corner of Invoxa, four pages by theme. One page holds four tiles with a
- * live number each; a theme with more than four items carries on over a second
- * page of the same card. Every page also has an All link, so nothing here
- * depends on the swipe.
+ * Every corner of Invoxa, one card per theme. A card holds four tiles with a
+ * live number each, plus a fifth as a full-width row, which is what keeps the
+ * Money theme's five features on one card. A theme with more than five still
+ * carries on over a second page, and every card has an All link, so nothing
+ * here depends on the swipe.
  */
 export function FeatureDeck({ pages }: { pages: DeckPage[] }) {
   return (
@@ -110,7 +149,7 @@ export function FeatureDeck({ pages }: { pages: DeckPage[] }) {
       pages={pages.map((page) => (
         <DeckCard key={page.key} page={page} />
       ))}
-      height={172}
+      height={206}
       accessibilityLabel="Features by theme"
     />
   );
@@ -148,6 +187,25 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    paddingHorizontal: 8,
+    height: 34,
+  },
+  rowTitle: {
+    ...typeScale.eyebrow,
+    fontSize: 9,
+    letterSpacing: 0.8,
+  },
+  rowValue: {
+    ...typeScale.small,
+    fontSize: 12,
+    flex: 1,
+    textAlign: 'right',
+  },
   tileHost: {
     flexBasis: '48%',
     flexGrow: 1,
@@ -159,7 +217,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    minHeight: 56,
+    minHeight: 52,
   },
   icon: {
     width: 24,

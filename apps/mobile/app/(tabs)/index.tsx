@@ -409,6 +409,17 @@ export default function DashboardScreen() {
       onPress: () => router.push('/invoices'),
     },
     {
+      key: 'reminders',
+      icon: 'notifications-outline',
+      title: 'Reminders',
+      value: reminders.data
+        ? String(reminders.data.counts.dueSoon + reminders.data.counts.overdue)
+        : '—',
+      hint: 'Due this week',
+      badge: reminders.data && reminders.data.counts.overdue > 0 ? 'late' : undefined,
+      onPress: () => router.push('/invoices?filter=unpaid'),
+    },
+    {
       key: 'expenses',
       icon: 'wallet-outline',
       title: 'Expenses',
@@ -438,17 +449,6 @@ export default function DashboardScreen() {
           },
         ]
       : []),
-    {
-      key: 'reminders',
-      icon: 'notifications-outline',
-      title: 'Reminders',
-      value: reminders.data
-        ? String(reminders.data.counts.dueSoon + reminders.data.counts.overdue)
-        : '—',
-      hint: 'Due this week',
-      badge: reminders.data && reminders.data.counts.overdue > 0 ? 'late' : undefined,
-      onPress: () => router.push('/invoices?filter=unpaid'),
-    },
   ];
 
   const peopleTiles: DeckItem[] = [
@@ -593,7 +593,7 @@ export default function DashboardScreen() {
   ]
     .filter((page) => page.items.length > 0)
     .flatMap((page) => {
-      const pages = chunk(page.items, 4);
+      const pages = chunk(page.items, 5);
       return pages.map((items, index) => ({
         key: `${page.theme}-${index}`,
         theme: page.theme,
