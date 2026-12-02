@@ -1,18 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { PressableScale } from '../../components/PressableScale';
+import { SectionHeader } from '../../components/SectionHeader';
 import { radius, spacing, typeScale } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Carousel } from './Carousel';
 
 export interface NextActionItem {
   key: string;
-  /** The sentence that makes the card worth reading. */
   message: string;
-  /** An amount, already formatted, when the card is about one invoice. */
   amount?: string;
   actionLabel?: string;
   onAction?: () => void;
-  /** Tapping the card itself: open the thing it is about. */
   onPress: () => void;
 }
 
@@ -20,103 +17,64 @@ function NextCard({ item }: { item: NextActionItem }) {
   const { colors } = useTheme();
 
   return (
-    <PressableScale
-      onPress={item.onPress}
-      scaleTo={0.98}
-      accessibilityLabel={`${item.message}${item.amount ? `. ${item.amount}` : ''}${
-        item.actionLabel ? `. ${item.actionLabel}` : ''
-      }`}
-      style={styles.host}
-    >
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.message, { color: colors.text }]} numberOfLines={2}>
-          {item.message}
-        </Text>
-        <View style={styles.bottom}>
-          {item.amount ? (
-            <Text style={[styles.amount, { color: colors.text }]} numberOfLines={1}>
-              {item.amount}
-            </Text>
-          ) : (
-            <View style={[styles.dot, { backgroundColor: colors.neon }]} />
-          )}
-          {item.actionLabel && item.onAction ? (
-            <PressableScale
-              onPress={item.onAction}
-              scaleTo={0.94}
-              accessibilityLabel={item.actionLabel}
-            >
-              <View style={[styles.pill, { backgroundColor: colors.neonSoft }]}>
-                <Text style={[styles.pillText, { color: colors.neonText }]} numberOfLines={1}>
-                  {item.actionLabel}
-                </Text>
-              </View>
-            </PressableScale>
-          ) : null}
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <PressableScale
+        onPress={item.onPress}
+        scaleTo={0.99}
+        accessibilityLabel={`${item.message}${item.amount ? `. ${item.amount}` : ''}`}
+        style={styles.main}
+      >
+        <View style={[styles.marker, { backgroundColor: colors.warning }]} />
+        <View style={styles.copy}>
+          <Text style={[styles.message, { color: colors.text }]} numberOfLines={2}>{item.message}</Text>
+          {item.amount ? <Text style={[styles.amount, { color: colors.text }]}>{item.amount}</Text> : null}
         </View>
-      </View>
-    </PressableScale>
+      </PressableScale>
+      {item.actionLabel && item.onAction ? (
+        <PressableScale onPress={item.onAction} scaleTo={0.96} accessibilityRole="button" accessibilityLabel={item.actionLabel}>
+          <View style={[styles.action, { backgroundColor: colors.neonSoft }]}>
+            <Text style={[styles.actionText, { color: colors.neonText }]}>{item.actionLabel}</Text>
+          </View>
+        </PressableScale>
+      ) : null}
+    </View>
   );
 }
 
-/**
- * What to do next, one card at a time: the sentence written from the data
- * first, then one card per invoice worth chasing with its own reminder button.
- */
+/** A short, readable action list. Every important item is visible without swiping. */
 export function NextActions({ items }: { items: NextActionItem[] }) {
+  if (items.length === 0) return null;
+  const { colors } = useTheme();
+
   return (
-    <Carousel
-      pages={items.slice(0, 5).map((item) => (
-        <NextCard key={item.key} item={item} />
-      ))}
-      height={96}
-      accessibilityLabel="Next actions"
-    />
+    <View style={styles.section}>
+      <SectionHeader title={items.length === 1 && !items[0]?.amount ? 'Your next move' : 'Needs attention'} meta={String(items.length)} />
+      <Text style={[styles.subtitle, { color: colors.textMuted }]}>The most useful things to take care of next.</Text>
+      <View style={styles.list}>
+        {items.slice(0, 3).map((item) => <NextCard key={item.key} item={item} />)}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  host: {
-    flex: 1,
-  },
+  section: { gap: spacing.xs },
+  subtitle: { ...typeScale.small, marginBottom: spacing.xs },
+  list: { gap: spacing.sm },
   card: {
-    flex: 1,
-    justifyContent: 'space-between',
+    minHeight: 76,
     borderRadius: radius.card,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    gap: spacing.xs,
-  },
-  message: {
-    ...typeScale.body,
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  bottom: {
+    padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    minHeight: 26,
+    gap: spacing.md,
   },
-  amount: {
-    ...typeScale.bodyStrong,
-    flexShrink: 1,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: radius.pill,
-  },
-  pill: {
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 5,
-    maxWidth: 160,
-  },
-  pillText: {
-    ...typeScale.small,
-    fontSize: 12,
-  },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  marker: { width: 4, alignSelf: 'stretch', borderRadius: radius.pill },
+  copy: { flex: 1, gap: 3 },
+  message: { ...typeScale.body, fontSize: 14, lineHeight: 19 },
+  amount: { ...typeScale.bodyStrong },
+  action: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  actionText: { ...typeScale.small, fontSize: 12 },
 });
