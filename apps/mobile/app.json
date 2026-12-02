@@ -6,6 +6,7 @@
     "scheme": "invoxa",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#000000",
     "newArchEnabled": true,
     "assetBundlePatterns": ["**/*"],
     "ios": {
@@ -17,6 +18,7 @@
       "package": "app.invoxa.mobile",
       "versionCode": 1,
       "edgeToEdgeEnabled": true,
+      "backgroundColor": "#000000",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon-foreground.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",

@@ -92,7 +92,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       {children}
       {locked && status === 'signedIn' ? (
         <View style={[styles.overlay, { backgroundColor: colors.background }]}>

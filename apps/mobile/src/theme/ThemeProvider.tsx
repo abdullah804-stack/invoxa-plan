@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { readSecure, StorageKeys, writeSecure } from '../lib/storage';
+import { setWindowBackground } from '../lib/systemUi';
 import {
   DEFAULT_ACCENT,
   isAccentId,
@@ -82,18 +83,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const theme: ResolvedTheme = mode === 'system' ? (scheme === 'dark' ? 'dark' : 'light') : mode;
+  const colors = useMemo(() => paletteFor(theme, accent), [theme, accent]);
+
+  // The native window follows the theme too, so a screen that slides away
+  // reveals the same colour in both appearances. No-op until expo-system-ui is
+  // in the binary; app.json's launch colour covers that case.
+  useEffect(() => {
+    void setWindowBackground(colors.background);
+  }, [colors.background]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       mode,
       theme,
-      colors: paletteFor(theme, accent),
+      colors,
       setMode,
       accent,
       setAccent,
       reduceMotion,
     }),
-    [mode, theme, accent, setMode, setAccent, reduceMotion],
+    [mode, theme, colors, setMode, setAccent, reduceMotion],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
