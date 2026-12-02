@@ -17,7 +17,7 @@ const GAP = spacing.md;
 
 // Native-driver scroll events require VirtualizedList-backed components to be
 // wrapped with createAnimatedComponent (a plain FlatList throws at runtime).
-const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<ReactNode>);
 
 /**
  * One sideways row that snaps card by card, with page dots under it.
@@ -63,9 +63,7 @@ export function Carousel({
         data={pages}
         horizontal
         keyExtractor={(_, position) => String(position)}
-        renderItem={({ item }) => (
-          <View style={{ width: cardWidth, height }}>{item as ReactNode}</View>
-        )}
+        renderItem={({ item }) => <View style={{ width: cardWidth, height }}>{item}</View>}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.content}
         snapToInterval={interval}
