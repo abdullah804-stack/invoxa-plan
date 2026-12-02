@@ -1,28 +1,29 @@
 import { formatMoney } from '@invoxa/shared';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Card } from '../../components/Card';
 import { Money } from '../../components/Money';
 import { ProgressRing } from '../../components/ProgressRing';
-import { Sparkline } from '../../components/Sparkline';
 import { StatTile } from '../../components/StatTile';
 import { spacing, typeScale } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { CurrencySummary } from '../../api/types';
 
 /**
- * The one number that matters: what is still owed. It counts up on load, the
- * ring shows how much of everything billed has come in, and the six-week
- * sparkline shows the shape of the money arriving. Billed, Paid and Overdue
- * sit underneath in one row.
+ * The one number that matters: what is still owed. It counts up on load, and
+ * the ring shows how much of everything billed has come in. Billed, Paid and
+ * Overdue sit underneath in one row; the weekly digest is the next page of the
+ * same carousel, and `footer` holds the currency switch when there is more than
+ * one.
  */
 export function MoneyHero({
   summary,
-  weekly,
   language,
+  footer,
 }: {
   summary: CurrencySummary;
-  weekly: number[];
   language: string;
+  footer?: ReactNode;
 }) {
   const { colors } = useTheme();
   const share = summary.billed > 0 ? Math.min(1, summary.paid / summary.billed) : 0;
@@ -55,15 +56,6 @@ export function MoneyHero({
         </ProgressRing>
       </View>
 
-      <View style={styles.sparkRow}>
-        <View style={styles.spark}>
-          <Sparkline values={weekly} height={34} label="Money collected over the last six weeks" />
-        </View>
-        <Text style={[styles.sparkLabel, { color: colors.inverseMuted }]}>
-          Collected, last 6 weeks
-        </Text>
-      </View>
-
       <View style={[styles.stats, { borderTopColor: colors.inverseBorder }]}>
         <StatTile
           inverse
@@ -81,12 +73,16 @@ export function MoneyHero({
           value={formatMoney(summary.overdue, summary.currency, language)}
         />
       </View>
+
+      {footer}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    flex: 1,
+    justifyContent: 'space-between',
     gap: spacing.md,
     padding: spacing.gutter,
   },
@@ -105,17 +101,6 @@ const styles = StyleSheet.create({
   ringLabel: {
     ...typeScale.tiny,
     letterSpacing: 0.4,
-  },
-  sparkRow: {
-    gap: spacing.xs,
-  },
-  spark: {
-    height: 34,
-  },
-  sparkLabel: {
-    ...typeScale.small,
-    fontSize: 11,
-    lineHeight: 14,
   },
   stats: {
     flexDirection: 'row',

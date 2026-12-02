@@ -74,25 +74,28 @@ export function SkeletonRows({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** The Home loading state, shaped like the header, hero and grid. */
+/**
+ * The Home loading state, shaped exactly like the page it replaces: the money
+ * carousel, the next-action card, the quick chips, the feature deck and the
+ * invoice row all keep their height, so nothing moves when the data lands.
+ */
 export function SkeletonHome() {
   return (
     <View style={styles.home}>
-      <View style={styles.homeHeader}>
-        <Skeleton width="55%" height={26} />
-        <Skeleton width={48} height={48} round={radius.pill} />
-      </View>
-      <Skeleton height={190} round={radius.card} />
+      <Skeleton height={196} round={radius.card} />
+      <Skeleton height={18} width="22%" round={radius.pill} style={styles.homeDots} />
+      <Skeleton height={96} round={radius.card} />
       <View style={styles.homeRow}>
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width={56} height={56} round={radius.pill} />
+          <Skeleton key={index} width={52} height={52} round={radius.pill} />
         ))}
       </View>
-      <View style={styles.homeGrid}>
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} height={104} round={radius.card} style={styles.homeTile} />
-        ))}
+      <Skeleton height={172} round={radius.card} />
+      <View style={styles.homeHeader}>
+        <Skeleton width="45%" height={32} round={radius.pill} />
+        <Skeleton width={60} height={16} />
       </View>
+      <Skeleton height={96} round={radius.card} />
     </View>
   );
 }
@@ -121,15 +124,9 @@ const styles = StyleSheet.create({
   },
   homeRow: {
     flexDirection: 'row',
-    gap: 16,
-  },
-  homeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 12,
   },
-  homeTile: {
-    flexBasis: '48%',
-    flexGrow: 1,
+  homeDots: {
+    alignSelf: 'center',
   },
 });
