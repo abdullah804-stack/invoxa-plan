@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { Glow } from './Glow';
+import { ScreenEntrance } from './Reveal';
 
 export function Screen({
   children,
@@ -27,7 +28,7 @@ export function Screen({
           <Glow size={420} style={{ top: -250, alignSelf: 'center' }} />
         </View>
       ) : null}
-      {children}
+      <ScreenEntrance>{children}</ScreenEntrance>
     </SafeAreaView>
   );
 }

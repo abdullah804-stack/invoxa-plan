@@ -6,11 +6,18 @@ import {
 } from '@expo-google-fonts/manrope';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider as NavigationThemeProvider,
+  useRouter,
+  useSegments,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
 import { AppSync } from '../src/components/AppSync';
@@ -28,7 +35,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 15_000,
+      // A screen seen a minute ago still has its data, so coming back to it
+      // shows the numbers at once and refreshes behind them instead of
+      // replacing them with a skeleton.
+      staleTime: 60_000,
       refetchOnWindowFocus: false,
     },
     mutations: { retry: 0 },
@@ -42,6 +52,26 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { colors, theme } = useTheme();
   const segments = useSegments();
   const router = useRouter();
+
+  // React Navigation paints its own background behind every screen while it
+  // animates. Without a theme that background is the default light one, which
+  // is the white flash a dark screen leaves behind when it slides away. These
+  // colours are the app's own, so the gap between two screens is invisible.
+  const navigationTheme = useMemo(() => {
+    const base = theme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.neonText,
+        background: colors.background,
+        card: colors.background,
+        text: colors.text,
+        border: colors.border,
+        notification: colors.neon,
+      },
+    };
+  }, [colors, theme]);
 
   // The auth gate: signed-out users only see welcome, login and register;
   // signed-in users are never left on an auth screen.
@@ -76,58 +106,69 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   }
 
   return (
-    <>
-      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
-      <AppSync />
-      <ToastProvider>
-        <AppLockGate>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              animationDuration: motion.screen,
-              contentStyle: { backgroundColor: colors.background },
-            }}
-          >
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="more/money" />
-            <Stack.Screen name="more/business" />
-            <Stack.Screen name="more/people" />
-            <Stack.Screen name="more/data" />
-            <Stack.Screen name="more/you" />
-            <Stack.Screen name="document/new" />
-            <Stack.Screen name="document/ai" />
-            <Stack.Screen name="recurring/index" />
-            <Stack.Screen name="recurring/new" />
-            <Stack.Screen name="expenses" />
-            <Stack.Screen name="expense/new" />
-            <Stack.Screen name="expense/report" />
-            <Stack.Screen name="business/index" />
-            <Stack.Screen name="business/new" />
-            <Stack.Screen name="business/join" />
-            <Stack.Screen name="business/team" />
-            <Stack.Screen name="activity" />
-            <Stack.Screen name="ask" />
-            <Stack.Screen name="write" />
-            <Stack.Screen name="quick" />
-            <Stack.Screen name="projects/index" />
-            <Stack.Screen name="project/new" />
-            <Stack.Screen name="project/[id]" />
-            <Stack.Screen name="time/new" />
-            <Stack.Screen name="document/preview" />
-            <Stack.Screen name="document/[id]" />
-            <Stack.Screen name="client/[id]" />
-            <Stack.Screen name="client/new" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="backup" />
-            <Stack.Screen name="privacy" />
-            <Stack.Screen name="account/delete" />
-            <Stack.Screen name="auth" options={{ animation: 'fade' }} />
-          </Stack>
-          <PrivacyShield />
-        </AppLockGate>
-      </ToastProvider>
-    </>
+    <NavigationThemeProvider value={navigationTheme}>
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
+        <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+        <AppSync />
+        <ToastProvider>
+          <AppLockGate>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                // iPhone keeps the platform's push; Android gets the short
+                // fade-and-slide it feels native with, at the same duration.
+                animation: Platform.OS === 'android' ? 'simple_push' : 'slide_from_right',
+                animationDuration: motion.screen,
+                fullScreenGestureEnabled: true,
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            >
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="more/money" />
+              <Stack.Screen name="more/business" />
+              <Stack.Screen name="more/people" />
+              <Stack.Screen name="more/data" />
+              <Stack.Screen name="more/you" />
+              <Stack.Screen name="document/new" />
+              <Stack.Screen name="document/ai" />
+              <Stack.Screen name="recurring/index" />
+              <Stack.Screen name="recurring/new" />
+              <Stack.Screen name="expenses" />
+              <Stack.Screen name="expense/new" />
+              <Stack.Screen name="expense/report" />
+              <Stack.Screen name="business/index" />
+              <Stack.Screen name="business/new" />
+              <Stack.Screen name="business/join" />
+              <Stack.Screen name="business/team" />
+              <Stack.Screen name="activity" />
+              <Stack.Screen name="ask" />
+              <Stack.Screen name="write" />
+              <Stack.Screen name="quick" />
+              <Stack.Screen name="projects/index" />
+              <Stack.Screen name="project/new" />
+              <Stack.Screen name="project/[id]" />
+              <Stack.Screen name="time/new" />
+              <Stack.Screen name="document/preview" />
+              <Stack.Screen name="document/[id]" />
+              <Stack.Screen name="client/[id]" />
+              <Stack.Screen
+                name="client/new"
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen
+                name="onboarding"
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen name="backup" />
+              <Stack.Screen name="privacy" />
+              <Stack.Screen name="account/delete" />
+              <Stack.Screen name="auth" options={{ animation: 'fade' }} />
+            </Stack>
+            <PrivacyShield />
+          </AppLockGate>
+        </ToastProvider>
+      </View>
+    </NavigationThemeProvider>
   );
 }
 
@@ -153,6 +194,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   blank: {
     flex: 1,
   },

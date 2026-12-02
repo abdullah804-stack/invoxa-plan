@@ -2,20 +2,20 @@ import { can, formatDate, formatMoney } from '@invoxa/shared';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Card } from '../../src/components/Card';
 import { EmptyState, ErrorState } from '../../src/components/States';
 import { PressableScale } from '../../src/components/PressableScale';
 import { ReminderSheet } from '../../src/components/ReminderSheet';
 import { Reveal } from '../../src/components/Reveal';
 import { Screen } from '../../src/components/Screen';
 import { SkeletonHome } from '../../src/components/Skeleton';
-import { WeekCard } from '../../src/components/WeekCard';
-import { DocumentCarousel } from '../../src/features/home/DocumentCarousel';
-import { EverythingGrid, type GridTile } from '../../src/features/home/EverythingGrid';
+import { Carousel } from '../../src/features/home/Carousel';
+import { DueRecent } from '../../src/features/home/DueRecent';
+import { FeatureDeck, type DeckItem, type DeckPage } from '../../src/features/home/FeatureDeck';
 import { HomeHeader } from '../../src/features/home/HomeHeader';
 import { MoneyHero } from '../../src/features/home/MoneyHero';
+import { NextActions, type NextActionItem } from '../../src/features/home/NextActions';
 import { QuickActions, type QuickAction } from '../../src/features/home/QuickActions';
-import { SmartLine } from '../../src/features/home/SmartLine';
+import { WeekPage } from '../../src/features/home/WeekPage';
 import {
   useActivityPages,
   useClients,
@@ -32,7 +32,7 @@ import {
 import { useWeekDigest } from '../../src/api/week';
 import { useSession } from '../../src/auth/SessionProvider';
 import { errorMessage } from '../../src/lib/errors';
-import { longDate, roleLabel } from '../../src/lib/labels';
+import { longDate } from '../../src/lib/labels';
 import { motion, radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import type { CurrencySummary, DocumentRecord, ReminderItem } from '../../src/api/types';
@@ -65,6 +65,15 @@ function timeAgo(iso: string | null): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   return days === 1 ? 'Yesterday' : `${days}d ago`;
+}
+
+/** Split a theme's tiles into pages of four, so a deck card never overflows. */
+function chunk<T>(items: T[], size: number): T[][] {
+  const pages: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    pages.push(items.slice(index, index + size));
+  }
+  return pages;
 }
 
 type ReminderTarget = {
@@ -109,9 +118,9 @@ function emptyCurrency(currency: string): CurrencySummary {
 }
 
 /**
- * Home: every feature of Invoxa reachable in one tap, with the money it is
- * about at the top. The first screen shows the header, the hero, the quick
- * actions and the beginning of the grid without scrolling.
+ * Home: the whole app at a glance, in about one and a quarter screens. Six
+ * blocks, and every block that holds more than one thing swipes sideways, so
+ * there is no long vertical run of features anywhere on the page.
  */
 export default function DashboardScreen() {
   const { colors } = useTheme();
@@ -203,6 +212,17 @@ export default function DashboardScreen() {
     };
   }, [chase, data?.dueSoon, data?.today]);
 
+  const askReminder = (item: ReminderItem) =>
+    setReminderTarget({
+      id: item.id,
+      clientName: item.clientName,
+      number: item.number,
+      amount: item.balance,
+      currency: item.currency,
+      dueDate: item.dueDate,
+      daysUntilDue: item.daysUntilDue,
+    });
+
   const smart = useMemo(() => {
     if (firstRun) {
       return {
@@ -219,21 +239,10 @@ export default function DashboardScreen() {
         message: `${name}'s ${amount} is ${daysPhrase(nextPayment.daysUntilDue)}.${
           late ? ' A nudge usually gets it moving.' : ''
         }`,
-        actionLabel: canRemind ? (late ? 'Send reminder' : 'Send reminder') : 'Open',
+        actionLabel: 'Send reminder',
         onAction: () => {
-          if (canRemind) {
-            setReminderTarget({
-              id: nextPayment.id,
-              clientName: nextPayment.clientName,
-              number: nextPayment.number,
-              amount: nextPayment.balance,
-              currency: nextPayment.currency,
-              dueDate: nextPayment.dueDate,
-              daysUntilDue: nextPayment.daysUntilDue,
-            });
-          } else {
-            router.push(`/document/${nextPayment.id}`);
-          }
+          if (canRemind) askReminder(nextPayment);
+          else router.push(`/document/${nextPayment.id}`);
         },
       };
     }
@@ -259,6 +268,24 @@ export default function DashboardScreen() {
     language,
     nextPayment,
   ]);
+
+  const nextItems: NextActionItem[] = [
+    {
+      key: 'smart',
+      message: smart.message,
+      actionLabel: smart.actionLabel,
+      onAction: smart.onAction,
+      onPress: smart.onAction,
+    },
+    ...chase.map((item) => ({
+      key: item.id,
+      message: `${item.clientName ?? 'A client'} · ${daysPhrase(item.daysUntilDue)}`,
+      amount: formatMoney(item.balance, item.currency, language),
+      actionLabel: canRemind ? 'Send reminder' : 'Open',
+      onAction: canRemind ? () => askReminder(item) : () => router.push(`/document/${item.id}`),
+      onPress: () => router.push(`/document/${item.id}`),
+    })),
+  ];
 
   const quickActions: QuickAction[] = [
     ...(canCreate
@@ -371,7 +398,7 @@ export default function DashboardScreen() {
   const lastActivity = activity.data?.pages[0]?.entries[0];
   const runningTimer = timer.data?.timer ?? null;
 
-  const tiles: GridTile[] = [
+  const moneyTiles: DeckItem[] = [
     {
       key: 'invoices',
       icon: 'document-text-outline',
@@ -382,12 +409,15 @@ export default function DashboardScreen() {
       onPress: () => router.push('/invoices'),
     },
     {
-      key: 'clients',
-      icon: 'people-outline',
-      title: 'Clients',
-      value: clients.data ? String(clients.data.clients.length) : '—',
-      hint: 'People you bill',
-      onPress: () => router.push('/clients'),
+      key: 'reminders',
+      icon: 'notifications-outline',
+      title: 'Reminders',
+      value: reminders.data
+        ? String(reminders.data.counts.dueSoon + reminders.data.counts.overdue)
+        : '—',
+      hint: 'Due this week',
+      badge: reminders.data && reminders.data.counts.overdue > 0 ? 'late' : undefined,
+      onPress: () => router.push('/invoices?filter=unpaid'),
     },
     {
       key: 'expenses',
@@ -407,19 +437,6 @@ export default function DashboardScreen() {
       hint: 'Collected',
       onPress: () => router.push('/reports'),
     },
-    {
-      key: 'work',
-      icon: 'briefcase-outline',
-      title: 'Work',
-      value: runningTimer
-        ? `${Math.max(1, Math.round(runningTimer.elapsedMinutes / 60))}h running`
-        : projects.data
-          ? `${projects.data.projects.length} active`
-          : '—',
-      hint: runningTimer ? runningTimer.projectName : 'Projects and time',
-      badge: runningTimer ? 'live' : undefined,
-      onPress: () => router.push('/work'),
-    },
     ...(canRepeat
       ? [
           {
@@ -432,53 +449,17 @@ export default function DashboardScreen() {
           },
         ]
       : []),
+  ];
+
+  const peopleTiles: DeckItem[] = [
     {
-      key: 'reminders',
-      icon: 'notifications-outline',
-      title: 'Reminders',
-      value: reminders.data
-        ? String(reminders.data.counts.dueSoon + reminders.data.counts.overdue)
-        : '—',
-      hint: 'Due this week',
-      badge: reminders.data && reminders.data.counts.overdue > 0 ? 'late' : undefined,
-      onPress: () => router.push('/invoices?filter=unpaid'),
+      key: 'clients',
+      icon: 'people-outline',
+      title: 'Clients',
+      value: clients.data ? String(clients.data.clients.length) : '—',
+      hint: 'People you bill',
+      onPress: () => router.push('/clients'),
     },
-    ...(canAi
-      ? [
-          {
-            key: 'ask',
-            icon: 'chatbubbles-outline' as const,
-            title: 'Ask your books',
-            value: 'Ask',
-            hint: 'Who owes me?',
-            onPress: () => router.push('/ask'),
-          },
-        ]
-      : []),
-    ...(canAi
-      ? [
-          {
-            key: 'write',
-            icon: 'create-outline' as const,
-            title: 'Write for me',
-            value: 'Draft',
-            hint: 'Scopes and notes',
-            onPress: () => router.push('/write'),
-          },
-        ]
-      : []),
-    ...(canBackup
-      ? [
-          {
-            key: 'backup',
-            icon: 'cloud-upload-outline' as const,
-            title: 'Backup',
-            value: 'Export',
-            hint: 'A copy you own',
-            onPress: () => router.push('/backup'),
-          },
-        ]
-      : []),
     ...(canMembers
       ? [
           {
@@ -505,6 +486,166 @@ export default function DashboardScreen() {
       : []),
   ];
 
+  const smartTiles: DeckItem[] = [
+    ...(canAi
+      ? [
+          {
+            key: 'ask',
+            icon: 'chatbubbles-outline' as const,
+            title: 'Ask your books',
+            value: 'Ask',
+            hint: 'Who owes me?',
+            onPress: () => router.push('/ask'),
+          },
+        ]
+      : []),
+    ...(canAi
+      ? [
+          {
+            key: 'write',
+            icon: 'create-outline' as const,
+            title: 'Write for me',
+            value: 'Draft',
+            hint: 'Scopes and notes',
+            onPress: () => router.push('/write'),
+          },
+        ]
+      : []),
+    ...(canAi
+      ? [
+          {
+            key: 'describe',
+            icon: 'sparkles-outline' as const,
+            title: 'Describe it',
+            value: 'Draft',
+            hint: 'One sentence',
+            onPress: () => router.push('/document/ai'),
+          },
+        ]
+      : []),
+    ...(canAi && canExpenses
+      ? [
+          {
+            key: 'scan',
+            icon: 'scan-outline' as const,
+            title: 'Scan receipt',
+            value: 'Scan',
+            hint: 'Into an expense',
+            onPress: () => router.push('/expense/new'),
+          },
+        ]
+      : []),
+  ];
+
+  const dataTiles: DeckItem[] = [
+    {
+      key: 'work',
+      icon: 'briefcase-outline',
+      title: 'Work',
+      value: runningTimer
+        ? `${Math.max(1, Math.round(runningTimer.elapsedMinutes / 60))}h running`
+        : projects.data
+          ? `${projects.data.projects.length} active`
+          : '—',
+      hint: runningTimer ? runningTimer.projectName : 'Projects and time',
+      badge: runningTimer ? 'live' : undefined,
+      onPress: () => router.push('/work'),
+    },
+    ...(canBackup
+      ? [
+          {
+            key: 'backup',
+            icon: 'cloud-upload-outline' as const,
+            title: 'Backup',
+            value: 'Export',
+            hint: 'A copy you own',
+            onPress: () => router.push('/backup'),
+          },
+        ]
+      : []),
+    {
+      key: 'business',
+      icon: 'business-outline',
+      title: 'Business',
+      value: businessName,
+      hint: 'Name, logo, team',
+      onPress: () => router.push('/business'),
+    },
+    {
+      key: 'more',
+      icon: 'options-outline',
+      title: 'More',
+      value: 'Settings',
+      hint: 'Everything else',
+      onPress: () => router.push('/more'),
+    },
+  ];
+
+  const deckPages: DeckPage[] = [
+    { theme: 'Money', items: moneyTiles, all: () => router.push('/invoices') },
+    { theme: 'People', items: peopleTiles, all: () => router.push('/clients') },
+    { theme: 'Smart', items: smartTiles, all: () => router.push('/ask') },
+    {
+      theme: 'Data and business',
+      items: dataTiles,
+      all: () => router.push('/more'),
+    },
+  ]
+    .filter((page) => page.items.length > 0)
+    .flatMap((page) => {
+      const pages = chunk(page.items, 5);
+      return pages.map((items, index) => ({
+        key: `${page.theme}-${index}`,
+        theme: page.theme,
+        page: index + 1,
+        pages: pages.length,
+        items,
+        onAll: page.all,
+      }));
+    });
+
+  const currencyFooter =
+    currencies.length > 1 ? (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.currencyRow}
+        accessibilityLabel="Currencies"
+      >
+        {currencies.map((entry) => {
+          const selected = entry.currency === hero.currency;
+          return (
+            <PressableScale
+              key={entry.currency}
+              onPress={() => setCurrencyCode(entry.currency)}
+              scaleTo={0.94}
+              accessibilityLabel={`Show ${entry.currency}`}
+              accessibilityState={{ selected }}
+            >
+              <View
+                style={[
+                  styles.currencyChip,
+                  {
+                    backgroundColor: selected ? colors.neon : 'transparent',
+                    borderColor: selected ? colors.neon : colors.inverseBorder,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.currencyText,
+                    { color: selected ? colors.onNeon : colors.inverseMuted },
+                  ]}
+                >
+                  {entry.currency}
+                </Text>
+              </View>
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+    ) : undefined;
+
   const openProfile = () => {
     const next = businesses.find((business) => business.id !== activeBusinessId);
     if (next) setActiveBusiness(next.id);
@@ -516,6 +657,7 @@ export default function DashboardScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        directionalLockEnabled
         refreshControl={
           <RefreshControl
             refreshing={summary.isRefetching}
@@ -550,56 +692,23 @@ export default function DashboardScreen() {
         ) : (
           <>
             <Reveal delay={motion.stagger}>
-              <MoneyHero summary={hero} weekly={weekly} language={language} />
+              <Carousel
+                pages={[
+                  <MoneyHero
+                    key="money"
+                    summary={hero}
+                    language={language}
+                    footer={currencyFooter}
+                  />,
+                  <WeekPage key="week" digest={week.data} weekly={weekly} />,
+                ]}
+                height={196}
+                accessibilityLabel="Money, then this week"
+              />
             </Reveal>
 
-            {currencies.length > 1 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.currencyRow}
-                accessibilityLabel="Currencies"
-              >
-                {currencies.map((entry) => {
-                  const selected = entry.currency === hero.currency;
-                  return (
-                    <PressableScale
-                      key={entry.currency}
-                      onPress={() => setCurrencyCode(entry.currency)}
-                      scaleTo={0.94}
-                      accessibilityLabel={`Show ${entry.currency}`}
-                      accessibilityState={{ selected }}
-                    >
-                      <View
-                        style={[
-                          styles.currencyChip,
-                          {
-                            backgroundColor: selected ? colors.neon : colors.surface,
-                            borderColor: selected ? colors.neon : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.currencyText,
-                            { color: selected ? colors.onNeon : colors.textMuted },
-                          ]}
-                        >
-                          {entry.currency}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                  );
-                })}
-              </ScrollView>
-            ) : null}
-
             <Reveal delay={motion.stagger * 2}>
-              <SmartLine
-                message={smart.message}
-                actionLabel={smart.actionLabel}
-                onAction={smart.onAction}
-              />
+              <NextActions items={nextItems} />
             </Reveal>
 
             {quickActions.length > 0 ? (
@@ -609,99 +718,30 @@ export default function DashboardScreen() {
             ) : null}
 
             <Reveal delay={motion.stagger * 4}>
-              <View style={styles.section}>
-                <View style={styles.sectionTop}>
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>Everything</Text>
-                  <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                    {roleLabel(activeRole)}
-                  </Text>
+              <FeatureDeck pages={deckPages} />
+            </Reveal>
+
+            <Reveal delay={motion.stagger * 5}>
+              {firstRun ? (
+                <View style={styles.emptyBlock}>
+                  <EmptyState
+                    title="Your books are empty, and that is fine"
+                    message="One invoice is all it takes. Type it, describe it, or photograph a receipt and turn that into a client."
+                    actionTitle={canCreate ? 'Create your first invoice' : undefined}
+                    onAction={
+                      canCreate ? () => router.push('/document/new?docType=invoice') : undefined
+                    }
+                  />
                 </View>
-                <EverythingGrid tiles={tiles} />
-              </View>
-            </Reveal>
-
-            <Reveal delay={motion.stagger * 5}>
-              <DocumentCarousel
-                title="Due soon"
-                documents={data?.dueSoon ?? []}
-                emptyMessage="Nothing due this week. Your next invoice will appear here."
-                onOpen={(document) => router.push(`/document/${document.id}`)}
-                onSeeAll={() => router.push('/invoices')}
-              />
-            </Reveal>
-
-            <Reveal delay={motion.stagger * 5}>
-              <DocumentCarousel
-                title="Recent"
-                documents={data?.recent ?? []}
-                emptyMessage="Your first invoice will show up here."
-                onOpen={(document) => router.push(`/document/${document.id}`)}
-                onSeeAll={() => router.push('/invoices')}
-              />
-            </Reveal>
-
-            {chase.length > 0 && canRemind ? (
-              <Reveal delay={motion.stagger * 5}>
-                <Card style={styles.chaseCard}>
-                  <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                    Ready to send
-                  </Text>
-                  {chase.map((item, index) => (
-                    <PressableScale
-                      key={item.id}
-                      onPress={() => router.push(`/document/${item.id}`)}
-                      scaleTo={0.98}
-                      accessibilityLabel={`${item.clientName ?? 'No client'}, ${formatMoney(
-                        item.balance,
-                        item.currency,
-                        language,
-                      )}, ${daysPhrase(item.daysUntilDue)}`}
-                      style={
-                        index > 0
-                          ? [styles.chaseDivider, { borderTopColor: colors.border }]
-                          : undefined
-                      }
-                    >
-                      <View style={styles.chaseRow}>
-                        <View style={styles.chaseText}>
-                          <Text
-                            style={[styles.chaseName, { color: colors.text }]}
-                            numberOfLines={1}
-                          >
-                            {item.clientName ?? 'No client'}
-                          </Text>
-                          <Text style={[typeScale.small, { color: colors.textMuted }]}>
-                            {daysPhrase(item.daysUntilDue)}
-                          </Text>
-                        </View>
-                        <Text style={[styles.chaseAmount, { color: colors.text }]}>
-                          {formatMoney(item.balance, item.currency, language)}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                  ))}
-                </Card>
-              </Reveal>
-            ) : null}
-
-            {firstRun ? (
-              <Reveal delay={motion.stagger * 5}>
-                <EmptyState
-                  title="Your books are empty, and that is fine"
-                  message="One invoice is all it takes. Type it, describe it, or photograph a receipt and turn that into a client."
-                  actionTitle={canCreate ? 'Create your first invoice' : undefined}
-                  onAction={
-                    canCreate ? () => router.push('/document/new?docType=invoice') : undefined
-                  }
+              ) : (
+                <DueRecent
+                  due={data?.dueSoon ?? []}
+                  recent={data?.recent ?? []}
+                  onOpen={(document) => router.push(`/document/${document.id}`)}
+                  onSeeAll={() => router.push('/invoices')}
                 />
-              </Reveal>
-            ) : null}
-
-            {week.data ? (
-              <Reveal delay={motion.stagger * 5}>
-                <WeekCard digest={week.data} />
-              </Reveal>
-            ) : null}
+              )}
+            </Reveal>
 
             {data && data.currencies.length > 1 ? (
               <Text style={[typeScale.small, { color: colors.textMuted }]}>
@@ -731,56 +771,26 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    padding: spacing.gutter,
-    gap: spacing.lg,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xxl + spacing.xl,
+    gap: spacing.lg,
   },
   currencyRow: {
     gap: spacing.sm,
-    marginTop: -spacing.sm,
+    paddingRight: spacing.sm,
   },
   currencyChip: {
     borderRadius: radius.pill,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingVertical: 3,
   },
   currencyText: {
     ...typeScale.tiny,
     letterSpacing: 0.6,
   },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  sectionTitle: {
-    ...typeScale.section,
-  },
-  chaseCard: {
-    gap: spacing.sm,
-  },
-  chaseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  chaseText: {
-    flex: 1,
-    gap: 1,
-  },
-  chaseName: {
-    ...typeScale.bodyStrong,
-  },
-  chaseAmount: {
-    ...typeScale.bodyStrong,
-  },
-  chaseDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+  emptyBlock: {
+    minHeight: 154,
+    justifyContent: 'center',
   },
 });

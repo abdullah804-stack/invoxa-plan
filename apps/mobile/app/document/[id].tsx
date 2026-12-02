@@ -54,6 +54,7 @@ import { TotalsBlock } from '../../src/components/TotalsBlock';
 import { errorMessage } from '../../src/lib/errors';
 import type { PaymentMethod } from '../../src/api/types';
 import { amountToInput, parseAmountToMinor } from '../../src/lib/money';
+import { useAfterTransition } from '../../src/lib/useAfterTransition';
 import { radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
@@ -74,6 +75,9 @@ export default function DocumentDetailScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { activeRole } = useSession();
+  // The line items and totals are the heaviest part of this page: the header,
+  // the client and the dates draw during the push, the rest lands right after.
+  const ready = useAfterTransition();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
 
@@ -441,46 +445,55 @@ export default function DocumentDetailScreen() {
               ) : null}
             </Card>
 
-            <Card style={styles.card}>
-              <Text style={[styles.caption, { color: colors.textMuted }]}>Lines</Text>
-              {document.items.length === 0 ? (
-                <Text style={[styles.muted, { color: colors.textMuted }]}>
-                  No lines on this document.
-                </Text>
-              ) : (
-                document.items.map((item, index) => (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.line,
-                      { borderTopColor: colors.border },
-                      index === 0 ? styles.firstLine : null,
-                    ]}
-                  >
-                    <View style={styles.lineText}>
-                      <Text style={[styles.lineDescription, { color: colors.text }]}>
-                        {item.description}
-                      </Text>
-                      <Text style={[styles.metaLabel, { color: colors.textMuted }]}>
-                        {subtotalLine(index)}
-                        {item.discountBp ? ` · ${item.discountBp / 100}% off` : ''}
+            {ready ? (
+              <Card style={styles.card}>
+                <Text style={[styles.caption, { color: colors.textMuted }]}>Lines</Text>
+                {document.items.length === 0 ? (
+                  <Text style={[styles.muted, { color: colors.textMuted }]}>
+                    No lines on this document.
+                  </Text>
+                ) : (
+                  document.items.map((item, index) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.line,
+                        { borderTopColor: colors.border },
+                        index === 0 ? styles.firstLine : null,
+                      ]}
+                    >
+                      <View style={styles.lineText}>
+                        <Text style={[styles.lineDescription, { color: colors.text }]}>
+                          {item.description}
+                        </Text>
+                        <Text style={[styles.metaLabel, { color: colors.textMuted }]}>
+                          {subtotalLine(index)}
+                          {item.discountBp ? ` · ${item.discountBp / 100}% off` : ''}
+                        </Text>
+                      </View>
+                      <Text style={[styles.lineAmount, { color: colors.text }]}>
+                        {formatMoney(lineNets[index]?.net ?? 0, document.currency)}
                       </Text>
                     </View>
-                    <Text style={[styles.lineAmount, { color: colors.text }]}>
-                      {formatMoney(lineNets[index]?.net ?? 0, document.currency)}
-                    </Text>
-                  </View>
-                ))
-              )}
+                  ))
+                )}
 
-              <View style={[styles.totalsSpacer, { borderTopColor: colors.border }]}>
-                <TotalsBlock
-                  totals={document.totals}
-                  currency={document.currency}
-                  taxMode={document.taxMode}
-                />
-              </View>
-            </Card>
+                <View style={[styles.totalsSpacer, { borderTopColor: colors.border }]}>
+                  <TotalsBlock
+                    totals={document.totals}
+                    currency={document.currency}
+                    taxMode={document.taxMode}
+                  />
+                </View>
+              </Card>
+            ) : (
+              <Card style={styles.card}>
+                <Skeleton height={16} width="30%" />
+                <Skeleton height={14} />
+                <Skeleton height={14} width="80%" />
+                <Skeleton height={40} />
+              </Card>
+            )}
 
             {document.payments.length > 0 ? (
               <Card style={styles.card}>

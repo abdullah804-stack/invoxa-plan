@@ -127,6 +127,10 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // The first switch to a tab must not pay for its mount, and a tab that
+        // is not on screen must not re-render underneath.
+        lazy: false,
+        freezeOnBlur: true,
         // A plain, calm cross-fade: no drift, no zoom, just one screen quietly
         // replacing the next.
         animation: 'fade',
