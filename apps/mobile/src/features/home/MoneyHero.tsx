@@ -57,11 +57,7 @@ export function MoneyHero({
 
       <View style={styles.sparkRow}>
         <View style={styles.spark}>
-          <Sparkline
-            values={weekly}
-            height={34}
-            label="Money collected over the last six weeks"
-          />
+          <Sparkline values={weekly} height={34} label="Money collected over the last six weeks" />
         </View>
         <Text style={[styles.sparkLabel, { color: colors.inverseMuted }]}>
           Collected, last 6 weeks

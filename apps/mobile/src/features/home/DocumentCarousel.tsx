@@ -61,11 +61,7 @@ export function DocumentCarousel({
                 <Text style={[styles.client, { color: colors.text }]} numberOfLines={1}>
                   {document.clientName ?? 'No client'}
                 </Text>
-                <Money
-                  amount={document.totals.total}
-                  currency={document.currency}
-                  size="md"
-                />
+                <Money amount={document.totals.total} currency={document.currency} size="md" />
                 <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
                   {document.dueDate
                     ? `Due ${formatDate(document.dueDate)}`

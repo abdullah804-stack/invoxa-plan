@@ -67,9 +67,7 @@ export default function MoreScreen() {
                   icon="pricetags-outline"
                   title="Tax and rates"
                   value={
-                    business?.taxPresets?.length
-                      ? `${business.taxPresets.length} saved`
-                      : 'Not set'
+                    business?.taxPresets?.length ? `${business.taxPresets.length} saved` : 'Not set'
                   }
                   onPress={() => router.push('/more/money')}
                 />
@@ -95,7 +93,9 @@ export default function MoreScreen() {
                 <MenuRow
                   icon="card-outline"
                   title="Payment details"
-                  value={business?.payment?.link || business?.payment?.instructions ? 'Added' : 'None'}
+                  value={
+                    business?.payment?.link || business?.payment?.instructions ? 'Added' : 'None'
+                  }
                   onPress={() => router.push('/onboarding')}
                 />
               </>
@@ -217,9 +217,7 @@ export default function MoreScreen() {
           <Text style={[typeScale.small, { color: colors.textMuted }]}>
             Invoxa {version} · Say it. Send it. Get paid.
           </Text>
-          <Text style={[typeScale.small, { color: colors.textMuted }]}>
-            {buildKind()}
-          </Text>
+          <Text style={[typeScale.small, { color: colors.textMuted }]}>{buildKind()}</Text>
         </View>
       </ScrollView>
     </Screen>

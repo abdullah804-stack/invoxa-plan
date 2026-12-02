@@ -76,8 +76,7 @@ export default function DataSettingsScreen() {
       </Card>
 
       <Text style={[typeScale.small, { color: colors.textMuted }]}>
-        Backup files stay on your phone until you share them. Invoxa never emails a backup
-        anywhere.
+        Backup files stay on your phone until you share them. Invoxa never emails a backup anywhere.
       </Text>
     </FormScreen>
   );

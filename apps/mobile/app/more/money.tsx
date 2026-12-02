@@ -203,8 +203,8 @@ export default function MoneySettingsScreen() {
       <Card style={styles.card}>
         <Text style={[styles.cardTitle, { color: colors.text }]}>Tax rates</Text>
         <Text style={[typeScale.small, { color: colors.textMuted }]}>
-          Saved rates become one-tap chips in the invoice editor. Invoxa does not set rates for
-          you: check your local tax authority.
+          Saved rates become one-tap chips in the invoice editor. Invoxa does not set rates for you:
+          check your local tax authority.
         </Text>
         {taxPresets.length === 0 ? (
           <Text style={[typeScale.small, { color: colors.textMuted }]}>No rates saved yet.</Text>
@@ -378,8 +378,8 @@ export default function MoneySettingsScreen() {
       <View style={styles.note}>
         <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
         <Text style={[typeScale.small, { color: colors.textMuted }]}>
-          Reminders and the lock are local to this phone. Tax rates and late-fee rules belong to
-          the business, so your team sees them too.
+          Reminders and the lock are local to this phone. Tax rates and late-fee rules belong to the
+          business, so your team sees them too.
         </Text>
       </View>
     </FormScreen>

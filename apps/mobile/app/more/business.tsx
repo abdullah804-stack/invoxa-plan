@@ -103,9 +103,7 @@ export default function BusinessSettingsScreen() {
         </View>
         <View style={styles.row}>
           <Text style={[typeScale.small, { color: colors.textMuted }]}>Payment terms</Text>
-          <Text style={[styles.value, { color: colors.text }]}>
-            {business?.dueDays ?? 0} days
-          </Text>
+          <Text style={[styles.value, { color: colors.text }]}>{business?.dueDays ?? 0} days</Text>
         </View>
         <View style={styles.row}>
           <Text style={[typeScale.small, { color: colors.textMuted }]}>Tax mode</Text>

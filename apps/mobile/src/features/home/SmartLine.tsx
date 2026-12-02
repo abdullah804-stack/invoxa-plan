@@ -19,12 +19,7 @@ export function SmartLine({
   const { colors } = useTheme();
 
   return (
-    <View
-      style={[
-        styles.row,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-      ]}
-    >
+    <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={[styles.dot, { backgroundColor: colors.neon }]} />
       <Text style={[styles.message, { color: colors.text }]} numberOfLines={3}>
         {message}

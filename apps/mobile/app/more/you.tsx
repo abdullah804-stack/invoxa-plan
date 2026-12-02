@@ -65,7 +65,11 @@ export default function YouSettingsScreen() {
     const next = { ...appLock, enabled };
     setAppLock(next);
     await saveAppLock(next);
-    setLockNotice(enabled ? 'Saved. The app locks itself after the time you choose.' : 'Saved. App lock is off.');
+    setLockNotice(
+      enabled
+        ? 'Saved. The app locks itself after the time you choose.'
+        : 'Saved. App lock is off.',
+    );
   };
 
   const setLockTimeout = async (value: string) => {
@@ -130,10 +134,7 @@ export default function YouSettingsScreen() {
                   </View>
                 </View>
                 <Text
-                  style={[
-                    styles.swatchLabel,
-                    { color: selected ? colors.text : colors.textMuted },
-                  ]}
+                  style={[styles.swatchLabel, { color: selected ? colors.text : colors.textMuted }]}
                   numberOfLines={1}
                 >
                   {option.label}
