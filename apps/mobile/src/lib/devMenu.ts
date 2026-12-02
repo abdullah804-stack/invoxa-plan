@@ -14,9 +14,22 @@ interface DevMenuPreferencesModule {
   setPreferencesAsync: (preferences: { showFloatingActionButton: boolean }) => Promise<void>;
 }
 
+/** expo-dev-menu 58 added this supported way to hide the button at runtime. */
+interface DevMenuModule {
+  setToolsButtonVisible?: (visible: boolean) => void;
+}
+
 function devMenuPreferences(): DevMenuPreferencesModule | null {
   try {
     return requireOptionalNativeModule<DevMenuPreferencesModule>('DevMenuPreferences');
+  } catch {
+    return null;
+  }
+}
+
+function devMenuNative(): DevMenuModule | null {
+  try {
+    return requireOptionalNativeModule<DevMenuModule>('DevMenu');
   } catch {
     return null;
   }
@@ -26,16 +39,37 @@ function devMenuPreferences(): DevMenuPreferencesModule | null {
  * Hides the floating dev-tools button when the binary can show one. Called once
  * after mount rather than at import time, because the native module is not
  * registered until the runtime has finished starting.
+ *
+ * Two paths, because the preference and the runtime method arrived in different
+ * versions: `DevMenuPreferences.setPreferencesAsync({ showFloatingActionButton })`
+ * (the stored setting the button reads) and `DevMenu.setToolsButtonVisible`
+ * (the API expo-dev-menu 58 added, which also updates a button that is already
+ * on screen). Either one succeeding is enough.
  */
 export async function hideDevMenuButton(): Promise<boolean> {
-  const preferences = devMenuPreferences();
-  if (!preferences) return false;
-  try {
-    await preferences.setPreferencesAsync({ showFloatingActionButton: false });
-    return true;
-  } catch {
-    return false;
+  let hidden = false;
+
+  const native = devMenuNative();
+  if (native?.setToolsButtonVisible) {
+    try {
+      native.setToolsButtonVisible(false);
+      hidden = true;
+    } catch {
+      // An older binary without the method: the preference below still applies.
+    }
   }
+
+  const preferences = devMenuPreferences();
+  if (preferences) {
+    try {
+      await preferences.setPreferencesAsync({ showFloatingActionButton: false });
+      hidden = true;
+    } catch {
+      // Keep whatever the first path achieved.
+    }
+  }
+
+  return hidden;
 }
 
 /** Which kind of binary this is, in words, for the More screen's about line. */

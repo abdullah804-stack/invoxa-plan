@@ -15,6 +15,7 @@
     "dev:mobile": "npm run start --workspace @invoxa/mobile",
     "build:shared": "npm run build --workspace @invoxa/shared",
     "build:web": "npm run build:shared && npm run build:web --workspace @invoxa/mobile",
+    "build:preview": "cd apps/mobile && npx --yes eas-cli build --profile preview --platform android",
     "typecheck": "npm run build:shared && npm run typecheck --workspace @invoxa/shared --workspace @invoxa/api --workspace @invoxa/mobile",
     "test": "npm run build:shared && npm run test --workspace @invoxa/shared --workspace @invoxa/api --workspace @invoxa/mobile",
     "lint": "eslint .",
