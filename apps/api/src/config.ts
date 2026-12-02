@@ -2,6 +2,7 @@ import {
   DEFAULT_DEEPSEEK_MODEL,
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GROQ_MODEL,
+  DEFAULT_GROQ_WHISPER_MODEL,
   type AiProvider,
 } from './services/ai.js';
 
@@ -35,6 +36,7 @@ export interface ApiConfig {
   deepseekModel: string;
   groqApiKey?: string;
   groqModel: string;
+  groqWhisperModel: string;
   rateLimits: RateLimits;
 }
 
@@ -144,6 +146,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     deepseekModel: optional(env, 'DEEPSEEK_MODEL') ?? DEFAULT_DEEPSEEK_MODEL,
     ...(groqApiKey ? { groqApiKey } : {}),
     groqModel: optional(env, 'GROQ_MODEL') ?? DEFAULT_GROQ_MODEL,
+    groqWhisperModel: optional(env, 'GROQ_WHISPER_MODEL') ?? DEFAULT_GROQ_WHISPER_MODEL,
     rateLimits: {
       generalMax: intFromEnv(env, 'RATE_LIMIT_MAX', 120),
       authMax: intFromEnv(env, 'RATE_LIMIT_AUTH_MAX', 10),
