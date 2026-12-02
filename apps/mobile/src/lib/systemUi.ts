@@ -6,11 +6,11 @@ import { requireOptionalNativeModule } from 'expo';
  * a light-mode app does not show a dark strip when a screen slides away, and a
  * dark-mode app does not show white.
  *
- * It is reached through Expo's optional native module instead of importing
- * `expo-system-ui`, so the app builds and type-checks without the package. The
- * module ships in the native runtime only when `expo-system-ui` is installed
- * and the binary is rebuilt; until then this is a no-op and the launch colour
- * from `app.json` is what shows.
+ * It is reached through Expo's optional native module rather than a static
+ * import, so the JS bundle has no hard dependency on `expo-system-ui`. The
+ * module ships in the native runtime only when that package is in the binary,
+ * so this is a no-op in a build made before it was added; the launch screen's
+ * own background is what shows there.
  */
 interface SystemUIModule {
   setBackgroundColorAsync: (color: string) => Promise<void>;

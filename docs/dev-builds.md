@@ -43,16 +43,11 @@ cannot appear in that build.
 
 ## Native changes that need a rebuild
 
-- `app.json` now sets `backgroundColor` (`#000000`) at the top level and under
-  `android`, so the native window behind the app is black instead of white.
-- `expo-system-ui` would let the window follow the light/dark theme at runtime.
-  It is **not** installed in this repository yet; `src/lib/systemUi.ts` calls its
-  native module only if the binary has it. To switch it on:
-
-  ```bash
-  npx expo install expo-system-ui
-  ```
-
-  then rebuild. Until then the launch colour from `app.json` is what shows.
+- `app.json` no longer pins a window colour: the native window is set from the
+  app palette at runtime instead of being hard-coded black.
+- `expo-system-ui` is now a dependency of `@invoxa/mobile`, so the root view
+  background follows the theme at runtime (`src/lib/systemUi.ts` calls its
+  native module on every theme change). Run `npm install` and rebuild; a binary
+  built before it was added simply has no module, and the call is a no-op.
 
 Both are native: an EAS rebuild is required for them to take effect.
