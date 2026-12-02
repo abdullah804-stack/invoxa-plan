@@ -15,6 +15,10 @@ import { useTheme } from '../../theme/ThemeProvider';
 const PEEK = 0.12;
 const GAP = spacing.md;
 
+// Native-driver scroll events require VirtualizedList-backed components to be
+// wrapped with createAnimatedComponent (a plain FlatList throws at runtime).
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
+
 /**
  * One sideways row that snaps card by card, with page dots under it.
  *
@@ -55,7 +59,7 @@ export function Carousel({
 
   return (
     <View>
-      <FlatList
+      <AnimatedFlatList
         data={pages}
         horizontal
         keyExtractor={(_, position) => String(position)}
