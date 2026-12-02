@@ -13,6 +13,7 @@ import {
   type TestApp,
 } from './helpers.js';
 import { Membership } from '../src/models/membership.js';
+import { TimeEntry } from '../src/models/project.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -245,6 +246,54 @@ describe('week 12: expenses onto invoices, timer and late fees', () => {
     expect(entries.body.entries).toHaveLength(1);
   });
 
+  it('claims manually attached time on a draft and releases it when the line is removed', async () => {
+    const project = await testApp
+      .request()
+      .post('/api/v1/projects')
+      .set(headersFor(owner))
+      .send({ name: 'Manual Time', currency: 'USD', hourlyRateMinor: 6000 });
+    const entry = await testApp.request().post('/api/v1/time-entries').set(headersFor(owner)).send({
+      projectId: project.body.project.id,
+      date: today(),
+      minutes: 60,
+      description: 'Manual tracked work',
+      hourlyRateMinor: 6000,
+      currency: 'USD',
+      billable: true,
+    });
+    expect(entry.status).toBe(201);
+
+    const draft = await testApp
+      .request()
+      .post('/api/v1/invoices')
+      .set(headersFor(owner))
+      .send({
+        clientUuid: 'manual-time-' + randomSuffix(),
+        docType: 'invoice',
+        projectId: project.body.project.id,
+        currency: 'USD',
+        items: [
+          {
+            description: 'Manual tracked work',
+            quantity: 1,
+            unitPrice: 6000,
+            timeEntryIds: [entry.body.entry.id],
+          },
+        ],
+      });
+    expect(draft.status).toBe(201);
+    expect(String((await TimeEntry.findById(entry.body.entry.id))?.billedDocumentId)).toBe(
+      draft.body.document.id,
+    );
+
+    const edited = await testApp
+      .request()
+      .put('/api/v1/invoices/' + draft.body.document.id)
+      .set(headersFor(owner))
+      .send({ items: [{ description: 'Updated work', quantity: 1, unitPrice: 5000 }] });
+    expect(edited.status).toBe(200);
+    expect((await TimeEntry.findById(entry.body.entry.id))?.billedDocumentId).toBeUndefined();
+  });
   it('adds one late fee from the business rule, never from the request', async () => {
     await testApp
       .request()

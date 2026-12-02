@@ -14,6 +14,7 @@ import {
   type TestApp,
 } from './helpers.js';
 import { Document } from '../src/models/document.js';
+import { RecurringRun } from '../src/models/recurringInvoice.js';
 import { Membership } from '../src/models/membership.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -223,5 +224,29 @@ describe('recurring invoices', () => {
       .set(headersFor(other));
 
     expect(response.status).toBe(404);
+  });
+
+  it('recovers a recurring occurrence after a worker crashes with an abandoned claim', async () => {
+    const documentId = await createInvoice(testApp, owner);
+    const created = await repeat(testApp, owner, documentId);
+    const scheduleId = created.body.schedule.id as string;
+    const scheduledFor = created.body.schedule.nextRunAt as string;
+    await RecurringRun.create({
+      business: new Types.ObjectId(owner.businessId),
+      schedule: new Types.ObjectId(scheduleId),
+      scheduledFor,
+      claimedAt: new Date(Date.now() - 10 * 60 * 1000),
+    });
+
+    const run = await testApp
+      .request()
+      .post('/api/v1/recurring/run')
+      .set(headersFor(owner))
+      .send({});
+    expect(run.status).toBe(200);
+    expect(run.body.created).toBe(1);
+    expect(await Document.countDocuments({ source: 'recurring' })).toBe(1);
+    const marker = await RecurringRun.findOne({ schedule: scheduleId, scheduledFor });
+    expect(marker?.documentId).toBeTruthy();
   });
 });

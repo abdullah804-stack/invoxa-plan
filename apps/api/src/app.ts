@@ -20,7 +20,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function buildApp(config: ApiConfig): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: 1024 * 1024,
-    trustProxy: true,
+    // Render terminates TLS at one trusted proxy. Do not trust arbitrary
+    // forwarded headers in local development or tests.
+    trustProxy: config.nodeEnv === 'production' ? (_address, hop) => hop === 0 : false,
     logger:
       config.nodeEnv === 'test'
         ? false
@@ -49,7 +51,7 @@ export async function buildApp(config: ApiConfig): Promise<FastifyInstance> {
     global: true,
     max: config.rateLimits.generalMax,
     timeWindow: '1 minute',
-    keyGenerator: (request) => bucketKey(request),
+    keyGenerator: (request) => bucketKey(request, config.jwtSecret),
     allowList: (request) => RATE_LIMIT_EXEMPT.has(request.routeOptions.url ?? ''),
     // v10 throws the builder result at the error handler, so it must carry a
     // status code and an Error instance to be reported like every other error.

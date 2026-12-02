@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { addDays, formatMoney } from '@invoxa/shared';
+import { addDays, formatMoney, redactPersonalData } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { authenticate } from '../auth/authenticate.js';
 import { AppError, errors } from '../errors.js';
@@ -135,7 +135,6 @@ function parseClassification(reply: string): ParsedQuestion | null {
 
 async function classifyQuestion(
   question: string,
-  clientNames: string[],
   models: ReturnType<typeof textModels>,
   request: FastifyRequest,
   config: ApiConfig,
@@ -150,12 +149,10 @@ async function classifyQuestion(
         'Reply with JSON only: {"intent":"...","period":"...","clientName":"..."}.',
         `intent is one of: ${INTENTS.join(', ')}.`,
         `period is one of: ${PERIODS.join(', ')}. Use "all" when no time range is given.`,
-        'Do not answer the question. Do not invent a client name.',
-        clientNames.length > 0
-          ? `Known clients: ${clientNames.slice(0, 40).join(', ')}`
-          : 'There are no named clients.',
+        'Do not answer the question. Extract a client name only if the user explicitly wrote one.',
+        'Do not expect or request a client list; classify the question from its wording only.',
       ].join('\n'),
-      user: question,
+      user: redactPersonalData(question),
       schema: CLASSIFY_SCHEMA,
       shape: CLASSIFY_SHAPE,
       maxOutputTokens: 120,
@@ -352,14 +349,18 @@ export const askRoutes: FastifyPluginAsync<AskRouteOptions> = async (app, { conf
           );
         }
         parsed = await classifyQuestion(
-          question,
-          clientNames,
+          redactPersonalData(question),
           models,
           request,
           config,
           context.businessId,
           context.userId,
         );
+        if (parsed && !parsed.clientName) {
+          parsed.clientName = [...clientNames]
+            .sort((a, b) => b.length - a.length)
+            .find((name) => question.toLowerCase().includes(name.toLowerCase()));
+        }
         if (!parsed) {
           throw new AppError(
             'AI_FAILED',

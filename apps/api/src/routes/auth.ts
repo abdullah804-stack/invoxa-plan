@@ -1,4 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { deleteAccountSchema, loginSchema, registerSchema, type Role } from '@invoxa/shared';
 import type { ApiConfig } from '../config.js';
 import { errors } from '../errors.js';
@@ -11,15 +13,32 @@ import {
   isAllowedRedirect,
   signGoogleState,
   verifyGoogleState,
+  verifyGoogleStateNonce,
 } from '../auth/google.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/token.js';
 import { Business } from '../models/business.js';
 import { Membership } from '../models/membership.js';
+import { AiDailyUsage } from '../models/aiDailyUsage.js';
+import { AiUsage } from '../models/aiUsage.js';
+import { GoogleAuthCode } from '../models/googleAuthCode.js';
 import { User } from '../models/user.js';
 import { defaultBusinessFields } from '../services/business.js';
 import { purgeBusiness } from '../services/purge.js';
 import { parseOrThrow } from '../validation.js';
+
+const googleExchangeSchema = z.object({ code: z.string().min(32).max(128) });
+
+function googleStateCookie(value: string, maxAge: number, secure: boolean): string {
+  return [
+    `invoxa_google_state=${value}`,
+    'Path=/api/v1/auth/google',
+    `Max-Age=${maxAge}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    ...(secure ? ['Secure'] : []),
+  ].join('; ');
+}
 
 interface AuthRouteOptions {
   config: ApiConfig;
@@ -166,6 +185,9 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
 
     // Memberships in other people's businesses just go; their data stays.
     await Membership.deleteMany({ userId: user._id });
+    await AiDailyUsage.deleteMany({ user: user._id });
+    await AiUsage.deleteMany({ user: user._id });
+    await GoogleAuthCode.deleteMany({ userId: user._id });
     await User.deleteOne({ _id: user._id });
 
     return reply.code(204).send();
@@ -189,9 +211,32 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       const redirect =
         requested && isAllowedRedirect(config, requested) ? requested : DEFAULT_GOOGLE_REDIRECT;
 
+      const nonce = randomBytes(32).toString('base64url');
+      const secureCookie =
+        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      reply.header('set-cookie', googleStateCookie(nonce, 600, secureCookie));
       return reply.redirect(
-        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret)),
+        buildGoogleAuthorizeUrl(config, signGoogleState(redirect, config.jwtSecret, nonce), nonce),
       );
+    },
+  );
+
+  app.post(
+    '/auth/google/exchange',
+    { config: { rateLimit: { max: config.rateLimits.authMax, timeWindow: '1 minute' } } },
+    async (request) => {
+      const input = parseOrThrow(googleExchangeSchema, request.body ?? {});
+      const codeHash = createHash('sha256').update(input.code).digest('hex');
+      const exchange = await GoogleAuthCode.findOneAndDelete({
+        codeHash,
+        expiresAt: { $gt: new Date() },
+      });
+      if (!exchange) {
+        throw errors.unauthenticated('That Google sign-in code has expired or was already used.');
+      }
+      return {
+        token: signToken(String(exchange.userId), config.jwtSecret, config.jwtExpiresIn),
+      };
     },
   );
 
@@ -211,11 +256,34 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { co
       }
 
       const redirect = verifyGoogleState(state, config.jwtSecret);
+      const expectedNonce = verifyGoogleStateNonce(state, config.jwtSecret);
+      const cookieHeader = request.headers.cookie ?? '';
+      const cookieNonce = cookieHeader
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('invoxa_google_state='))
+        ?.slice('invoxa_google_state='.length);
+      if (!cookieNonce || cookieNonce !== expectedNonce) {
+        throw errors.unauthenticated(
+          'That Google sign-in was not started in this browser. Try again.',
+        );
+      }
+      const secureCookie =
+        new URL(config.publicApiUrl ?? 'https://localhost').protocol === 'https:';
+      reply.header('set-cookie', googleStateCookie('', 0, secureCookie));
       const back = new URL(redirect);
 
       try {
-        const { userId, created } = await completeGoogleSignIn(config, code);
-        back.searchParams.set('token', signToken(userId, config.jwtSecret, config.jwtExpiresIn));
+        const { userId, created } = await completeGoogleSignIn(config, code, expectedNonce);
+        const exchangeCode = randomBytes(32).toString('base64url');
+        await GoogleAuthCode.create({
+          codeHash: createHash('sha256').update(exchangeCode).digest('hex'),
+          userId,
+          expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+        });
+        // Only a short-lived, one-use code reaches the app URL. The session JWT
+        // is returned later over HTTPS by the explicit exchange endpoint.
+        back.searchParams.set('code', exchangeCode);
         back.searchParams.set('created', created ? '1' : '0');
       } catch (error) {
         // Back to the app with a flag instead of raw JSON in a browser window.

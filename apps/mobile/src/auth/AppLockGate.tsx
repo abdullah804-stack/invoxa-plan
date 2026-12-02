@@ -20,17 +20,24 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const [label, setLabel] = useState('fingerprint or face');
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [gateReady, setGateReady] = useState(false);
   const backgroundAt = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
 
     void (async () => {
-      const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
-      if (!active) return;
-      setLabel(support.label);
-      // Enabled but unusable on this device would strand the user.
-      if (settings.enabled && support.available && support.enrolled) setLocked(true);
+      try {
+        const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
+        if (!active) return;
+        setLabel(support.label);
+        // Enabled but unusable on this device would strand the user.
+        if (settings.enabled && support.available && support.enrolled) setLocked(true);
+      } catch {
+        // If the local lock policy cannot be read, keep the app usable.
+      } finally {
+        if (active) setGateReady(true);
+      }
     })();
 
     return () => {
@@ -48,17 +55,25 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 
       const elapsed = Date.now() - backgroundAt.current;
       backgroundAt.current = null;
-
+      // Hide the app while re-reading the local lock policy. Otherwise the
+      // business screen could flash briefly before the biometric overlay appears.
+      setGateReady(false);
       void (async () => {
-        const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
-        setLabel(support.label);
-        if (
-          settings.enabled &&
-          support.available &&
-          support.enrolled &&
-          elapsed >= settings.timeoutMinutes * 60_000
-        ) {
-          setLocked(true);
+        try {
+          const [settings, support] = await Promise.all([loadAppLock(), checkBiometrics()]);
+          setLabel(support.label);
+          if (
+            settings.enabled &&
+            support.available &&
+            support.enrolled &&
+            elapsed >= settings.timeoutMinutes * 60_000
+          ) {
+            setLocked(true);
+          }
+        } catch {
+          // A local settings read failure must not permanently blank the app.
+        } finally {
+          setGateReady(true);
         }
       })();
     });
@@ -90,6 +105,10 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     }
     setNotice('Could not unlock. Try again.');
   };
+
+  if (!gateReady) {
+    return <View style={[styles.root, { backgroundColor: colors.background }]} />;
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>

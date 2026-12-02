@@ -101,6 +101,13 @@ export function login(input: { email: string; password: string }): Promise<AuthR
   return apiRequest<AuthResponse>('/auth/login', { method: 'POST', body: input });
 }
 
+export async function exchangeGoogleCode(code: string): Promise<{ token: string }> {
+  return apiRequest<{ token: string }>('/auth/google/exchange', {
+    method: 'POST',
+    body: { code },
+  });
+}
+
 export function fetchMe(): Promise<MeResponse> {
   return apiRequest<MeResponse>('/auth/me');
 }

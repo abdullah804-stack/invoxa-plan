@@ -38,15 +38,18 @@ they were issued.
 
 ## The AI features
 
-Typed or spoken invoice descriptions and receipt photos are sent through our server to the AI
-provider it is configured with: Google Gemini, Groq or DeepSeek. Drafting and refining may be
-tried on a second provider when the first is unavailable or rate limited. Receipt photos go only to
-Google Gemini, the only provider used for images; voice recordings are transcribed by Google Gemini,
-or by Groq's Whisper model when Gemini is unavailable. For drafting, the
-request contains your text and the default currency and tax rate. It never contains client
-addresses, emails or existing invoices. For receipt scanning, the request contains the resized
-photo, which is discarded after the fields are read.
-
+Typed or spoken invoice descriptions, receipt photos and other AI requests are sent through
+our server to the configured provider(s): Google Gemini, Groq or DeepSeek. Drafting and refining
+send the text the user submits after detected email addresses and web links are redacted, together
+with limited business settings such as currency, tax mode and language. Ask your books may send the
+user's question (after email and link redaction) to classify an unsupported question; client names
+are matched locally and are not included in that classification prompt. AI-written reminders send
+the relevant invoice's client name, business name, invoice number, outstanding amount, due date,
+language and a summary of that client's payment history. AI writing may also include the client or
+project names and the user's supplied brief, with detected email addresses and links redacted.
+Receipt photos go to Google Gemini and may visibly contain personal or payment information. Voice
+recordings are transcribed by Google Gemini or Groq's Whisper model. Receipt and audio payloads are
+processed for the request and are not intentionally stored by Invoxa.
 On a provider's free tier, prompts may be used to improve that provider's products. Do not enter
 information you are not allowed to share. If that is not acceptable for your business, do not use
 the AI features; every screen also works by hand.

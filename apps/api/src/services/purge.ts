@@ -24,6 +24,8 @@ export async function purgeBusiness(businessId: string): Promise<void> {
   await Promise.all([
     Activity.deleteMany({ business }),
     AiUsage.deleteMany({ business }),
+    // Daily quota rows are per user (not per business); remove them only when
+    // the account itself is deleted, not when one shared business is purged.
     BrandAsset.deleteMany({ business }),
     Client.deleteMany({ business }),
     Document.deleteMany({ business }),

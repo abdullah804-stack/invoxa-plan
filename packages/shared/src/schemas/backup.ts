@@ -146,6 +146,8 @@ export const backupRecurringSchema = z.object({
 });
 
 export const backupExpenseSchema = z.object({
+  backupId: optionalText(64),
+  wasBilled: z.boolean().optional(),
   date: isoDateSchema,
   category: expenseCategorySchema,
   description: z.string().trim().min(1).max(500),
@@ -158,6 +160,8 @@ export const backupExpenseSchema = z.object({
 });
 
 export const backupTimeEntrySchema = z.object({
+  backupId: optionalText(64),
+  wasBilled: z.boolean().optional(),
   projectName: z.string().trim().min(1).max(200),
   date: isoDateSchema,
   minutes: z.number().int().min(1).max(1440),

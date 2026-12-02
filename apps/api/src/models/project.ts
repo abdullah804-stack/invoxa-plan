@@ -37,6 +37,8 @@ export const Project = model('Project', projectSchema);
 const timeEntrySchema = new Schema(
   {
     business: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
+    /** Stable identity carried across business backup/restore operations. */
+    backupId: { type: String, trim: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
     date: { type: String, required: true },
     minutes: { type: Number, required: true },
@@ -45,6 +47,8 @@ const timeEntrySchema = new Schema(
     currency: { type: String, required: true },
     billable: { type: Boolean, default: true },
     billedDocumentId: { type: Schema.Types.ObjectId, ref: 'Document' },
+    /** Stable idempotency key for a timer stop retried after a network failure. */
+    sourceTimerId: { type: Schema.Types.ObjectId, ref: 'Timer' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   {
@@ -55,6 +59,11 @@ const timeEntrySchema = new Schema(
 
 timeEntrySchema.index({ business: 1, projectId: 1, date: -1 });
 timeEntrySchema.index({ business: 1, billedDocumentId: 1 });
+timeEntrySchema.index({ sourceTimerId: 1 }, { unique: true, sparse: true });
+timeEntrySchema.index(
+  { business: 1, backupId: 1 },
+  { unique: true, partialFilterExpression: { backupId: { $type: 'string' } } },
+);
 
 export type TimeEntryRecord = InferSchemaType<typeof timeEntrySchema>;
 export const TimeEntry = model('TimeEntry', timeEntrySchema);
