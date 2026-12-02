@@ -4,12 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CurrencySummary, DocumentRecord, ReminderItem } from '../../src/api/types';
-import {
-  useProfile,
-  useReminders,
-  useRunRecurring,
-  useSummary,
-} from '../../src/api/hooks';
+import { useProfile, useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { EmptyState, ErrorState } from '../../src/components/States';
 import { PressableScale } from '../../src/components/PressableScale';
@@ -74,7 +69,9 @@ function ActionTile({ item }: { item: ActionItem }) {
       accessibilityLabel={`${item.label}. ${item.description}`}
       style={styles.actionHost}
     >
-      <View style={[styles.actionTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View
+        style={[styles.actionTile, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      >
         <View style={[styles.actionIcon, { backgroundColor: colors.neonSoft }]}>
           <Ionicons name={item.icon} size={19} color={colors.neonText} />
         </View>
@@ -106,14 +103,23 @@ function AttentionRow({
   const { colors } = useTheme();
   const overdue = item.daysUntilDue < 0;
   return (
-    <View style={[styles.attentionRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View
+      style={[styles.attentionRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
+    >
       <PressableScale onPress={onOpen} scaleTo={0.99} style={styles.attentionMain}>
         <View style={styles.attentionTop}>
           <Text style={[styles.attentionClient, { color: colors.text }]} numberOfLines={1}>
             {item.clientName ?? 'Client'}
           </Text>
-          <View style={[styles.statusTag, { backgroundColor: overdue ? colors.dangerSoft : colors.warningSoft }]}>
-            <Text style={[styles.statusTagText, { color: overdue ? colors.danger : colors.warning }]}>
+          <View
+            style={[
+              styles.statusTag,
+              { backgroundColor: overdue ? colors.dangerSoft : colors.warningSoft },
+            ]}
+          >
+            <Text
+              style={[styles.statusTagText, { color: overdue ? colors.danger : colors.warning }]}
+            >
               {overdue ? 'Overdue' : 'Due soon'}
             </Text>
           </View>
@@ -158,7 +164,8 @@ function RecentInvoiceRow({
           {document.clientName ?? 'No client'}
         </Text>
         <Text style={[styles.recentMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {document.number ?? 'Draft'} · {document.dueDate ? `Due ${formatDate(document.dueDate)}` : 'No due date'}
+          {document.number ?? 'Draft'} ·{' '}
+          {document.dueDate ? `Due ${formatDate(document.dueDate)}` : 'No due date'}
         </Text>
       </View>
       <View style={styles.recentRight}>
@@ -208,9 +215,7 @@ export default function DashboardScreen() {
   const language = profile.data?.business.language ?? 'en';
   const data = summary.data;
   const counts = data?.counts;
-  const totalDocuments = counts
-    ? Object.values(counts).reduce((sum, count) => sum + count, 0)
-    : 0;
+  const totalDocuments = counts ? Object.values(counts).reduce((sum, count) => sum + count, 0) : 0;
   const firstRun = Boolean(data) && totalDocuments === 0;
   const currencies = data?.currencies ?? [];
   const hero =
@@ -240,40 +245,48 @@ export default function DashboardScreen() {
 
   const actions: ActionItem[] = [
     ...(canCreate
-      ? [{
-          key: 'invoice',
-          label: 'New invoice',
-          description: 'Create and send a bill',
-          icon: 'add-circle-outline' as const,
-          onPress: () => router.push('/document/new?docType=invoice'),
-        }]
+      ? [
+          {
+            key: 'invoice',
+            label: 'New invoice',
+            description: 'Create and send a bill',
+            icon: 'add-circle-outline' as const,
+            onPress: () => router.push('/document/new?docType=invoice'),
+          },
+        ]
       : []),
     ...(canAi
-      ? [{
-          key: 'describe',
-          label: 'Describe an invoice',
-          description: 'Turn a sentence into an editable draft',
-          icon: 'sparkles-outline' as const,
-          onPress: () => router.push('/document/ai'),
-        }]
+      ? [
+          {
+            key: 'describe',
+            label: 'Describe an invoice',
+            description: 'Turn a sentence into an editable draft',
+            icon: 'sparkles-outline' as const,
+            onPress: () => router.push('/document/ai'),
+          },
+        ]
       : []),
     ...(canExpenses
-      ? [{
-          key: 'expense',
-          label: 'Add an expense',
-          description: 'Record a business cost',
-          icon: 'receipt-outline' as const,
-          onPress: () => router.push('/expense/new'),
-        }]
+      ? [
+          {
+            key: 'expense',
+            label: 'Add an expense',
+            description: 'Record a business cost',
+            icon: 'receipt-outline' as const,
+            onPress: () => router.push('/expense/new'),
+          },
+        ]
       : []),
     ...(canProjects
-      ? [{
-          key: 'time',
-          label: 'Track time',
-          description: 'Start or add project time',
-          icon: 'timer-outline' as const,
-          onPress: () => router.push('/time/new'),
-        }]
+      ? [
+          {
+            key: 'time',
+            label: 'Track time',
+            description: 'Start or add project time',
+            icon: 'timer-outline' as const,
+            onPress: () => router.push('/time/new'),
+          },
+        ]
       : []),
   ];
 
@@ -297,14 +310,21 @@ export default function DashboardScreen() {
               accessibilityState={{ selected }}
               accessibilityLabel={`Show ${entry.currency} totals`}
             >
-              <View style={[
-                styles.currencyChip,
-                {
-                  backgroundColor: selected ? colors.neon : 'transparent',
-                  borderColor: selected ? colors.neon : colors.border,
-                },
-              ]}>
-                <Text style={[styles.currencyText, { color: selected ? colors.onNeon : colors.textMuted }]}>
+              <View
+                style={[
+                  styles.currencyChip,
+                  {
+                    backgroundColor: selected ? colors.neon : 'transparent',
+                    borderColor: selected ? colors.neon : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.currencyText,
+                    { color: selected ? colors.onNeon : colors.textMuted },
+                  ]}
+                >
                   {entry.currency}
                 </Text>
               </View>
@@ -363,8 +383,12 @@ export default function DashboardScreen() {
               <View style={styles.section}>
                 <View style={styles.sectionHeading}>
                   <View>
-                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Financial overview</Text>
-                    <Text style={[typeScale.section, { color: colors.text }]}>Your money at a glance</Text>
+                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
+                      Financial overview
+                    </Text>
+                    <Text style={[typeScale.section, { color: colors.text }]}>
+                      Your money at a glance
+                    </Text>
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -389,7 +413,9 @@ export default function DashboardScreen() {
                   <View style={styles.sectionHeading}>
                     <View style={styles.headingCopy}>
                       <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Priority</Text>
-                      <Text style={[typeScale.section, { color: colors.text }]}>Needs your attention</Text>
+                      <Text style={[typeScale.section, { color: colors.text }]}>
+                        Needs your attention
+                      </Text>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -413,12 +439,19 @@ export default function DashboardScreen() {
               </Reveal>
             ) : (
               <Reveal delay={motion.stagger * 2}>
-                <View style={[styles.clearState, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+                <View
+                  style={[
+                    styles.clearState,
+                    { borderColor: colors.border, backgroundColor: colors.surface },
+                  ]}
+                >
                   <View style={[styles.clearIcon, { backgroundColor: colors.successSoft }]}>
                     <Ionicons name="checkmark-circle-outline" size={20} color={colors.success} />
                   </View>
                   <View style={styles.headingCopy}>
-                    <Text style={[styles.clearTitle, { color: colors.text }]}>You're up to date</Text>
+                    <Text style={[styles.clearTitle, { color: colors.text }]}>
+                      You're up to date
+                    </Text>
                     <Text style={[styles.helper, { color: colors.textMuted }]}>
                       No overdue or upcoming invoices need your attention.
                     </Text>
@@ -432,12 +465,16 @@ export default function DashboardScreen() {
                 <View style={styles.section}>
                   <View style={styles.sectionHeading}>
                     <View>
-                      <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Get things done</Text>
+                      <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
+                        Get things done
+                      </Text>
                       <Text style={[typeScale.section, { color: colors.text }]}>Quick actions</Text>
                     </View>
                   </View>
                   <View style={styles.actionGrid}>
-                    {actions.map((item) => <ActionTile key={item.key} item={item} />)}
+                    {actions.map((item) => (
+                      <ActionTile key={item.key} item={item} />
+                    ))}
                   </View>
                 </View>
               </Reveal>
@@ -447,7 +484,9 @@ export default function DashboardScreen() {
               <View style={styles.section}>
                 <View style={styles.sectionHeading}>
                   <View>
-                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Latest activity</Text>
+                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
+                      Latest activity
+                    </Text>
                     <Text style={[typeScale.section, { color: colors.text }]}>Recent invoices</Text>
                   </View>
                   <Pressable
@@ -459,10 +498,17 @@ export default function DashboardScreen() {
                   </Pressable>
                 </View>
                 {recent.length > 0 ? (
-                  <View style={[styles.recentList, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View
+                    style={[
+                      styles.recentList,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
                     {recent.map((document, index) => (
                       <View key={document.id}>
-                        {index > 0 ? <View style={[styles.separator, { backgroundColor: colors.border }]} /> : null}
+                        {index > 0 ? (
+                          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+                        ) : null}
                         <RecentInvoiceRow
                           document={document}
                           language={language}
@@ -476,7 +522,9 @@ export default function DashboardScreen() {
                     title="Your first invoice starts here"
                     message="Create an invoice and it will appear here, alongside its payment status."
                     actionTitle={canCreate ? 'Create invoice' : undefined}
-                    onAction={canCreate ? () => router.push('/document/new?docType=invoice') : undefined}
+                    onAction={
+                      canCreate ? () => router.push('/document/new?docType=invoice') : undefined
+                    }
                     icon="document-text-outline"
                   />
                 )}
@@ -487,7 +535,8 @@ export default function DashboardScreen() {
               <View style={[styles.firstRunNote, { backgroundColor: colors.neonSoft }]}>
                 <Ionicons name="sparkles-outline" size={18} color={colors.neonText} />
                 <Text style={[styles.firstRunText, { color: colors.text }]}>
-                  Start with one invoice. Your dashboard will become more useful as you record work and payments.
+                  Start with one invoice. Your dashboard will become more useful as you record work
+                  and payments.
                 </Text>
               </View>
             ) : null}
