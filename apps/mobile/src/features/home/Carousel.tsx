@@ -63,7 +63,7 @@ export function Carousel({
         data={pages}
         horizontal
         keyExtractor={(_, position) => String(position)}
-        renderItem={({ item }) => <View style={{ width: cardWidth, height }}>{item}</View>}
+        renderItem={({ item }) => <View style={{ width: cardWidth, height }}>{item as ReactNode}</View>}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.content}
         snapToInterval={interval}
