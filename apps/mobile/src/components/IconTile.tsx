@@ -6,8 +6,8 @@ import { useTheme } from '../theme/ThemeProvider';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /**
- * A small square badge that gives every page and row the same iconography.
- * `inverse` flips it to a solid block for hero surfaces.
+ * A small round badge that gives every page and row the same iconography, in
+ * the soft accent tint. `inverse` flips it to a solid block for hero surfaces.
  */
 export function IconTile({
   name,
@@ -29,8 +29,8 @@ export function IconTile({
         {
           width: size,
           height: size,
-          borderRadius: radius.md,
-          backgroundColor: inverse ? colors.onInverse : colors.accentSoft,
+          borderRadius: radius.pill,
+          backgroundColor: inverse ? colors.onInverse : colors.neonSoft,
           borderColor: inverse ? 'transparent' : colors.border,
         },
         style,
@@ -39,7 +39,7 @@ export function IconTile({
       <Ionicons
         name={name}
         size={Math.round(size * 0.46)}
-        color={inverse ? colors.inverse : colors.text}
+        color={inverse ? colors.inverse : colors.neonText}
       />
     </View>
   );

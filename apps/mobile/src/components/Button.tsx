@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -10,7 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { radius, spacing, typeScale } from '../theme/tokens';
+import { motion, radius, spacing, typeScale } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -23,6 +23,8 @@ interface ButtonProps {
   /** A leading glyph for the destination or the action, never decoration. */
   icon?: IconName;
   loading?: boolean;
+  /** True once an action finished, so the button can show a check before it moves on. */
+  done?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityHint?: string;
@@ -34,37 +36,43 @@ export function Button({
   variant = 'primary',
   icon,
   loading = false,
+  done = false,
   disabled = false,
   style,
   accessibilityHint,
 }: ButtonProps) {
-  const { colors } = useTheme();
+  const { colors, reduceMotion } = useTheme();
   const scale = useRef(new Animated.Value(1)).current;
+  const [settled, setSettled] = useState(false);
   const inactive = disabled || loading;
+
+  useEffect(() => {
+    if (!done) {
+      setSettled(false);
+      return;
+    }
+    setSettled(true);
+    const timer = setTimeout(() => setSettled(false), 900);
+    return () => clearTimeout(timer);
+  }, [done]);
 
   const background =
     variant === 'primary'
-      ? colors.accent
+      ? colors.neon
       : variant === 'danger'
         ? colors.dangerSoft
         : variant === 'secondary'
           ? colors.surfaceMuted
           : 'transparent';
   const textColor =
-    variant === 'primary'
-      ? colors.onAccent
-      : variant === 'danger'
-        ? colors.danger
-        : variant === 'secondary'
-          ? colors.text
-          : colors.text;
+    variant === 'primary' ? colors.onNeon : variant === 'danger' ? colors.danger : colors.text;
 
   const springTo = (toValue: number) => {
+    if (reduceMotion) return;
     Animated.spring(scale, {
       toValue,
       useNativeDriver: true,
-      speed: 40,
-      bounciness: 0,
+      ...motion.spring,
     }).start();
   };
 
@@ -83,7 +91,6 @@ export function Button({
           styles.base,
           {
             backgroundColor: background,
-            // A secondary button needs its edge to read as a button on white.
             borderColor:
               variant === 'ghost' || variant === 'secondary'
                 ? colors.border
@@ -98,7 +105,11 @@ export function Button({
           <ActivityIndicator color={textColor} />
         ) : (
           <View style={styles.inner}>
-            {icon ? <Ionicons name={icon} size={17} color={textColor} /> : null}
+            {settled ? (
+              <Ionicons name="checkmark" size={17} color={textColor} />
+            ) : icon ? (
+              <Ionicons name={icon} size={17} color={textColor} />
+            ) : null}
             {/* Two lines so a large accessibility font size wraps instead of
                 cutting the action's name off. */}
             <Text style={[styles.label, { color: textColor }]} numberOfLines={2}>
@@ -114,10 +125,10 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     minHeight: 52,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     borderWidth: 1,
   },

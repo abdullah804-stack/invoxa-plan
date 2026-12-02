@@ -92,6 +92,7 @@ export default function ClientsScreen() {
           <PageHeader
             eyebrow="People"
             title="Clients"
+            subtitle="The people and companies you invoice."
             icon="people-outline"
             action={
               canWrite ? (
@@ -99,10 +100,10 @@ export default function ClientsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Add a client"
                   onPress={() => router.push('/client/new')}
-                  style={[styles.addButton, { backgroundColor: colors.inverse }]}
+                  style={[styles.addButton, { backgroundColor: colors.neon }]}
                 >
-                  <Ionicons name="add" size={16} color={colors.onInverse} />
-                  <Text style={[styles.addLabel, { color: colors.onInverse }]}>Add</Text>
+                  <Ionicons name="add" size={16} color={colors.onNeon} />
+                  <Text style={[styles.addLabel, { color: colors.onNeon }]}>Add</Text>
                 </Pressable>
               ) : null
             }
@@ -147,22 +148,25 @@ export default function ClientsScreen() {
           keyExtractor={(client) => client.id}
           contentContainerStyle={[styles.listContent, rows.length === 0 ? styles.listEmpty : null]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           ItemSeparatorComponent={() => <View style={styles.gap} />}
           refreshControl={
             <RefreshControl
               refreshing={clients.isRefetching}
               onRefresh={() => void clients.refetch()}
-              tintColor={colors.textMuted}
+              tintColor={colors.neon}
+              colors={[colors.neon]}
             />
           }
           ListEmptyComponent={
             <EmptyState
               icon={query ? 'search-outline' : 'people-outline'}
-              title={query ? 'No matches' : 'No clients yet'}
+              title={query ? 'No matches' : 'Nobody here yet'}
               message={
                 query
                   ? 'Try a different name.'
-                  : 'Add the people you invoice once, then pick them on every document.'
+                  : 'Add someone once and their invoices remember the rest: address, tax ID, your usual price.'
               }
               {...(canWrite && !query
                 ? { actionTitle: 'Add a client', onAction: () => router.push('/client/new') }

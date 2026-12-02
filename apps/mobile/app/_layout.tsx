@@ -5,7 +5,6 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,24 +15,14 @@ import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
 import { AppSync } from '../src/components/AppSync';
 import { PrivacyShield } from '../src/components/PrivacyShield';
+import { ToastProvider } from '../src/components/Toast';
+import { hideDevMenuButton } from '../src/lib/devMenu';
 import { motion } from '../src/theme/tokens';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // The splash screen may already be hidden during fast refresh.
 });
-
-// Expo's floating Tools button (the grey gear) is part of the development menu,
-// not this app. Hide it so it never sits on top of a screen; shaking the phone
-// still opens the menu. No effect in a production build.
-type DevMenuPreferences = {
-  setPreferencesAsync: (preferences: { showFloatingActionButton: boolean }) => Promise<void>;
-};
-
-if (__DEV__) {
-  const preferences = requireOptionalNativeModule<DevMenuPreferences>('DevMenuPreferences');
-  void preferences?.setPreferencesAsync({ showFloatingActionButton: false }).catch(() => undefined);
-}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,6 +57,12 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     }
   }, [status, segments, router]);
 
+  // The development-menu gear, when a binary has one: hide it after mount, so
+  // the native module is registered. Invoxa itself renders no floating button.
+  useEffect(() => {
+    void hideDevMenuButton();
+  }, []);
+
   useEffect(() => {
     if (fontsReady && status !== 'loading') {
       void SplashScreen.hideAsync().catch(() => {
@@ -84,47 +79,54 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     <>
       <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
       <AppSync />
-      <AppLockGate>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'slide_from_right',
-            animationDuration: motion.screen,
-            contentStyle: { backgroundColor: colors.background },
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="document/new" />
-          <Stack.Screen name="document/ai" />
-          <Stack.Screen name="recurring/index" />
-          <Stack.Screen name="recurring/new" />
-          <Stack.Screen name="expenses" />
-          <Stack.Screen name="expense/new" />
-          <Stack.Screen name="expense/report" />
-          <Stack.Screen name="business/index" />
-          <Stack.Screen name="business/new" />
-          <Stack.Screen name="business/join" />
-          <Stack.Screen name="business/team" />
-          <Stack.Screen name="activity" />
-          <Stack.Screen name="ask" />
-          <Stack.Screen name="write" />
-          <Stack.Screen name="quick" />
-          <Stack.Screen name="projects/index" />
-          <Stack.Screen name="project/new" />
-          <Stack.Screen name="project/[id]" />
-          <Stack.Screen name="time/new" />
-          <Stack.Screen name="document/preview" />
-          <Stack.Screen name="document/[id]" />
-          <Stack.Screen name="client/[id]" />
-          <Stack.Screen name="client/new" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="backup" />
-          <Stack.Screen name="privacy" />
-          <Stack.Screen name="account/delete" />
-          <Stack.Screen name="auth" options={{ animation: 'fade' }} />
-        </Stack>
-        <PrivacyShield />
-      </AppLockGate>
+      <ToastProvider>
+        <AppLockGate>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              animationDuration: motion.screen,
+              contentStyle: { backgroundColor: colors.background },
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="more/money" />
+            <Stack.Screen name="more/business" />
+            <Stack.Screen name="more/people" />
+            <Stack.Screen name="more/data" />
+            <Stack.Screen name="more/you" />
+            <Stack.Screen name="document/new" />
+            <Stack.Screen name="document/ai" />
+            <Stack.Screen name="recurring/index" />
+            <Stack.Screen name="recurring/new" />
+            <Stack.Screen name="expenses" />
+            <Stack.Screen name="expense/new" />
+            <Stack.Screen name="expense/report" />
+            <Stack.Screen name="business/index" />
+            <Stack.Screen name="business/new" />
+            <Stack.Screen name="business/join" />
+            <Stack.Screen name="business/team" />
+            <Stack.Screen name="activity" />
+            <Stack.Screen name="ask" />
+            <Stack.Screen name="write" />
+            <Stack.Screen name="quick" />
+            <Stack.Screen name="projects/index" />
+            <Stack.Screen name="project/new" />
+            <Stack.Screen name="project/[id]" />
+            <Stack.Screen name="time/new" />
+            <Stack.Screen name="document/preview" />
+            <Stack.Screen name="document/[id]" />
+            <Stack.Screen name="client/[id]" />
+            <Stack.Screen name="client/new" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="backup" />
+            <Stack.Screen name="privacy" />
+            <Stack.Screen name="account/delete" />
+            <Stack.Screen name="auth" options={{ animation: 'fade' }} />
+          </Stack>
+          <PrivacyShield />
+        </AppLockGate>
+      </ToastProvider>
     </>
   );
 }

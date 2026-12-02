@@ -22,12 +22,12 @@ export function FilterChip({
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? colors.accent : colors.surface,
-          borderColor: selected ? colors.accent : colors.border,
+          backgroundColor: selected ? colors.neon : colors.surface,
+          borderColor: selected ? colors.neon : colors.border,
         },
       ]}
     >
-      <Text style={[styles.label, { color: selected ? colors.onAccent : colors.textMuted }]}>
+      <Text style={[styles.label, { color: selected ? colors.onNeon : colors.textMuted }]}>
         {label}
       </Text>
     </Pressable>

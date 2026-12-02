@@ -67,6 +67,8 @@ export const StorageKeys = {
   businesses: 'invoxa.businesses',
   businessId: 'invoxa.businessId',
   theme: 'invoxa.theme',
+  /** The accent the user picked in Appearance, saved on this phone. */
+  accent: 'invoxa.accent',
   /** One-time Gemini notice: prompts go to Google and may train its models. */
   aiConsent: 'invoxa.aiConsent',
   /** Local app lock: enabled and the inactivity timeout, never sent anywhere. */
