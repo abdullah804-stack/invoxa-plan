@@ -311,8 +311,8 @@ export default function DashboardScreen() {
             key: 'scan',
             icon: 'scan-outline' as const,
             label: 'Scan receipt',
-            hint: 'A photo fills in the expense for you',
-            onPress: () => router.push('/expense/new?scan=1'),
+            hint: 'The expense form opens with the receipt scanner',
+            onPress: () => router.push('/expense/new'),
           },
         ]
       : []),
@@ -346,6 +346,17 @@ export default function DashboardScreen() {
             label: 'New client',
             hint: 'Save someone you bill often',
             onPress: () => router.push('/client/new'),
+          },
+        ]
+      : []),
+    ...(canRepeat
+      ? [
+          {
+            key: 'repeat',
+            icon: 'copy-outline' as const,
+            label: 'Repeat',
+            hint: 'Same lines and your usual prices, as a new draft',
+            onPress: () => router.push('/quick'),
           },
         ]
       : []),
