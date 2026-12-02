@@ -37,7 +37,10 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected }}
             accessibilityLabel={option.label}
             onPress={() => onChange(option.value)}
-            style={[styles.segment, selected ? { backgroundColor: colors.surface } : null]}
+            style={[
+              styles.segment,
+              selected ? { backgroundColor: colors.surface, borderColor: colors.border } : null,
+            ]}
           >
             <Text
               style={[styles.label, { color: selected ? colors.text : colors.textMuted }]}
@@ -55,13 +58,15 @@ export function Segmented<T extends string>({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     padding: 3,
     gap: 3,
   },
   segment: {
     flex: 1,
-    borderRadius: radius.sm + 1,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'transparent',
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
     alignItems: 'center',

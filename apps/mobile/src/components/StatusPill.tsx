@@ -3,12 +3,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import { radius, spacing, statusTone, typeScale, type Palette } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 
+/**
+ * Paid is the one status that earns the accent: it is the moment the whole app
+ * exists for. Overdue stays coral, partial stays amber, everything else is
+ * neutral, so a list can be read by colour alone.
+ */
 function toneColors(colors: Palette, status: ShownStatus): { background: string; text: string } {
   switch (statusTone(status)) {
     case 'accent':
-      return { background: colors.accentSoft, text: colors.accent };
-    case 'success':
-      return { background: colors.successSoft, text: colors.success };
+      return { background: colors.neonSoft, text: colors.neonText };
     case 'warning':
       return { background: colors.warningSoft, text: colors.warning };
     case 'danger':

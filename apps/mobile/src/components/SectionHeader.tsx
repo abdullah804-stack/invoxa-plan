@@ -35,7 +35,7 @@ export function SectionHeader({
             hitSlop={10}
             style={({ pressed }) => (pressed ? styles.pressed : null)}
           >
-            <Text style={[styles.action, { color: colors.textMuted }]}>{actionLabel}</Text>
+            <Text style={[styles.action, { color: colors.neonText }]}>{actionLabel}</Text>
           </Pressable>
         ) : null}
       </View>

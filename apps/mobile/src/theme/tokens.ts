@@ -1,11 +1,45 @@
 /**
- * Design tokens. One monochrome palette pair (white on black, black on white),
- * one spacing scale and one type scale, so screens never invent values. The
- * brand colour for the documents themselves comes from the business profile.
+ * Design tokens. One monochrome palette pair (white on black, black on white)
+ * with a single neon accent, one spacing scale, one radius scale and one type
+ * scale, so screens never invent values. The brand colour for the documents
+ * themselves comes from the business profile.
  */
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
+
+/**
+ * The four accents the Appearance setting offers. `fill` is the neon itself,
+ * `textLight` is the readable version on white and `textDark` the readable
+ * version on black, so accent text always clears 4.5:1.
+ */
+export type AccentId = 'mint' | 'blue' | 'lime' | 'violet';
+
+export interface AccentOption {
+  id: AccentId;
+  label: string;
+  fill: string;
+  textLight: string;
+  textDark: string;
+}
+
+export const ACCENTS: AccentOption[] = [
+  { id: 'mint', label: 'Cyan mint', fill: '#27E8C8', textLight: '#00806B', textDark: '#27E8C8' },
+  {
+    id: 'blue',
+    label: 'Electric blue',
+    fill: '#3B8BFF',
+    textLight: '#1B5AC4',
+    textDark: '#6FABFF',
+  },
+  { id: 'lime', label: 'Lime', fill: '#B6F23A', textLight: '#4F6E00', textDark: '#B6F23A' },
+  { id: 'violet', label: 'Violet', fill: '#9B7BFF', textLight: '#5F3CC9', textDark: '#B9A3FF' },
+];
+
+export const DEFAULT_ACCENT: AccentId = 'mint';
+
+/** Text on a neon fill is always near-black: every accent here is a light tint. */
+const ON_NEON = '#021412';
 
 export interface Palette {
   background: string;
@@ -14,6 +48,7 @@ export interface Palette {
   border: string;
   text: string;
   textMuted: string;
+  /** Monochrome action colour, kept for quiet selected states. */
   accent: string;
   accentSoft: string;
   onAccent: string;
@@ -31,16 +66,31 @@ export interface Palette {
   inverseMuted: string;
   /** Hairline on an inverse surface, faint enough not to glare on a hero. */
   inverseBorder: string;
+  /** Fill only: primary buttons, active tab dot, rings, progress, focus border. */
+  neon: string;
+  /** Accent text and icons on the page background, contrast-checked per theme. */
+  neonText: string;
+  /** Chip and tile backgrounds. */
+  neonSoft: string;
+  /** Glows and shadows. */
+  neonGlow: string;
+  /** Text on a neon fill. */
+  onNeon: string;
+  /** Faint top highlight on a card in dark mode; transparent in light mode. */
+  sheen: string;
 }
 
-export const palettes: Record<ResolvedTheme, Palette> = {
+/** Everything except the accent, which is layered on per appearance choice. */
+type NeutralPalette = Omit<Palette, 'neon' | 'neonText' | 'neonSoft' | 'neonGlow' | 'onNeon'>;
+
+const NEUTRALS: Record<ResolvedTheme, NeutralPalette> = {
   light: {
     background: '#FFFFFF',
     surface: '#FFFFFF',
     surfaceMuted: '#F4F4F4',
     border: '#E5E5E5',
     text: '#0A0A0A',
-    textMuted: '#6B6B6B',
+    textMuted: '#5F5F5F',
     accent: '#0A0A0A',
     accentSoft: '#F2F2F2',
     onAccent: '#FFFFFF',
@@ -56,6 +106,7 @@ export const palettes: Record<ResolvedTheme, Palette> = {
     onInverse: '#FFFFFF',
     inverseMuted: 'rgba(255, 255, 255, 0.62)',
     inverseBorder: 'rgba(255, 255, 255, 0.16)',
+    sheen: 'transparent',
   },
   dark: {
     background: '#000000',
@@ -63,7 +114,7 @@ export const palettes: Record<ResolvedTheme, Palette> = {
     surfaceMuted: '#151515',
     border: '#262626',
     text: '#FAFAFA',
-    textMuted: '#9A9A9A',
+    textMuted: '#A3A3A3',
     accent: '#FAFAFA',
     accentSoft: '#1C1C1C',
     onAccent: '#0A0A0A',
@@ -79,13 +130,50 @@ export const palettes: Record<ResolvedTheme, Palette> = {
     onInverse: '#0A0A0A',
     inverseMuted: 'rgba(10, 10, 10, 0.62)',
     inverseBorder: 'rgba(10, 10, 10, 0.14)',
+    sheen: 'rgba(255, 255, 255, 0.06)',
   },
+};
+
+/** `#RRGGBB` plus an alpha, for the soft accent tints and glows. */
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : '27E8C8';
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function isAccentId(value: string | null): value is AccentId {
+  return ACCENTS.some((accent) => accent.id === value);
+}
+
+export function accentFor(id: AccentId): AccentOption {
+  return ACCENTS.find((accent) => accent.id === id) ?? (ACCENTS[0] as AccentOption);
+}
+
+export function paletteFor(theme: ResolvedTheme, accentId: AccentId = DEFAULT_ACCENT): Palette {
+  const accent = accentFor(accentId);
+  return {
+    ...NEUTRALS[theme],
+    neon: accent.fill,
+    neonText: theme === 'dark' ? accent.textDark : accent.textLight,
+    neonSoft: hexToRgba(accent.fill, theme === 'dark' ? 0.12 : 0.1),
+    neonGlow: hexToRgba(accent.fill, theme === 'dark' ? 0.35 : 0.25),
+    onNeon: ON_NEON,
+  };
+}
+
+/** The default appearance, for callers that cannot read the provider. */
+export const palettes: Record<ResolvedTheme, Palette> = {
+  light: paletteFor('light'),
+  dark: paletteFor('dark'),
 };
 
 export const spacing = {
   xs: 4,
   sm: 8,
   md: 12,
+  gutter: 20,
   lg: 16,
   xl: 24,
   xxl: 32,
@@ -94,15 +182,32 @@ export const spacing = {
 export const radius = {
   sm: 6,
   md: 10,
+  input: 14,
   lg: 14,
+  card: 20,
   xl: 20,
   pill: 999,
 } as const;
 
-/** One duration for every screen change, so tabs and stack pushes feel alike. */
+/**
+ * Every timing in the app. `micro` is a press, `standard` a section arriving,
+ * `emphasis` a hero moment; the one spring is what makes presses feel physical.
+ */
 export const motion = {
   screen: 260,
-};
+  micro: 120,
+  standard: 240,
+  emphasis: 420,
+  /** Each section of a staggered entrance. */
+  stagger: 60,
+  /** Numbers counting up, and rings and sparklines drawing in. */
+  countUp: 700,
+  drawIn: 700,
+  /** The Home centre button's glow pulse. */
+  pulse: 3000,
+  skeleton: 1400,
+  spring: { damping: 18, stiffness: 220, mass: 1 },
+} as const;
 
 export const fonts = {
   body: 'Inter_400Regular',
@@ -114,6 +219,7 @@ export const fonts = {
 } as const;
 
 export const typeScale = {
+  hero: { fontFamily: fonts.heading, fontSize: 46, lineHeight: 52, letterSpacing: -1.8 },
   display: { fontFamily: fonts.heading, fontSize: 32, lineHeight: 38, letterSpacing: -0.7 },
   title: { fontFamily: fonts.heading, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
   section: { fontFamily: fonts.headingSemibold, fontSize: 18, lineHeight: 24 },
@@ -129,6 +235,7 @@ export const typeScale = {
     textTransform: 'uppercase' as const,
   },
   money: { fontFamily: fonts.heading, fontSize: 34, lineHeight: 40, letterSpacing: -1 },
+  moneySmall: { fontFamily: fonts.heading, fontSize: 22, lineHeight: 28, letterSpacing: -0.4 },
 } as const;
 
 /** Default brand colour for printed documents, used until a business picks one. */
@@ -186,10 +293,10 @@ export type StatusTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
 
 const STATUS_TONES: Record<string, StatusTone> = {
   draft: 'neutral',
-  sent: 'accent',
+  sent: 'neutral',
   partial: 'warning',
   overdue: 'danger',
-  paid: 'success',
+  paid: 'accent',
   void: 'neutral',
   expired: 'warning',
 };
