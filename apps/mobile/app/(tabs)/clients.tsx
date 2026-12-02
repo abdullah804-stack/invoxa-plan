@@ -1,7 +1,7 @@
 import { can } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useClients } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
@@ -25,7 +25,13 @@ const ARCHIVE_OPTIONS: { value: ArchivedFilter; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
-function ClientRow({ client, onPress }: { client: Client; onPress: () => void }) {
+const ClientRow = memo(function ClientRow({
+  client,
+  onOpen,
+}: {
+  client: Client;
+  onOpen: (client: Client) => void;
+}) {
   const { colors } = useTheme();
   const contact = [client.email, client.phone].filter(Boolean).join(' · ');
 
@@ -33,7 +39,7 @@ function ClientRow({ client, onPress }: { client: Client; onPress: () => void })
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${client.name}`}
-      onPress={onPress}
+      onPress={() => onOpen(client)}
       style={({ pressed }) => [
         styles.row,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -61,7 +67,7 @@ function ClientRow({ client, onPress }: { client: Client; onPress: () => void })
       <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </Pressable>
   );
-}
+});
 
 export default function ClientsScreen() {
   const { colors } = useTheme();
@@ -84,6 +90,14 @@ export default function ClientsScreen() {
   const clients = useClients(params);
   const rows = clients.data?.clients ?? [];
   const canWrite = activeRole ? can(activeRole, 'clients:write') : false;
+
+  /** A stable row renderer keeps scrolling smooth: rows are memoised and only
+   * re-render when their own client changes. */
+  const openClient = useCallback((client: Client) => router.push(`/client/${client.id}`), [router]);
+  const renderItem = useCallback(
+    ({ item }: { item: Client }) => <ClientRow client={item} onOpen={openClient} />,
+    [openClient],
+  );
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -173,9 +187,7 @@ export default function ClientsScreen() {
                 : {})}
             />
           }
-          renderItem={({ item }) => (
-            <ClientRow client={item} onPress={() => router.push(`/client/${item.id}`)} />
-          )}
+          renderItem={renderItem}
         />
       )}
     </Screen>

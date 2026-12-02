@@ -194,7 +194,8 @@ export const radius = {
  * `emphasis` a hero moment; the one spring is what makes presses feel physical.
  */
 export const motion = {
-  screen: 260,
+  /** One page change, on every platform and in the tab bar. */
+  screen: 300,
   micro: 120,
   standard: 240,
   emphasis: 420,

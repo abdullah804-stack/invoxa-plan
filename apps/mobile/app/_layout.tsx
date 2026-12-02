@@ -17,7 +17,7 @@ import {
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { AppLockGate } from '../src/auth/AppLockGate';
 import { SessionProvider, useSession } from '../src/auth/SessionProvider';
 import { AppSync } from '../src/components/AppSync';
@@ -35,7 +35,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 15_000,
+      // A screen seen a minute ago still has its data, so coming back to it
+      // shows the numbers at once and refreshes behind them instead of
+      // replacing them with a skeleton.
+      staleTime: 60_000,
       refetchOnWindowFocus: false,
     },
     mutations: { retry: 0 },
@@ -112,8 +115,11 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
             <Stack
               screenOptions={{
                 headerShown: false,
-                animation: 'slide_from_right',
+                // iPhone keeps the platform's push; Android gets the short
+                // fade-and-slide it feels native with, at the same duration.
+                animation: Platform.OS === 'android' ? 'simple_push' : 'slide_from_right',
                 animationDuration: motion.screen,
+                fullScreenGestureEnabled: true,
                 contentStyle: { backgroundColor: colors.background },
               }}
             >
@@ -145,8 +151,14 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
               <Stack.Screen name="document/preview" />
               <Stack.Screen name="document/[id]" />
               <Stack.Screen name="client/[id]" />
-              <Stack.Screen name="client/new" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+              <Stack.Screen
+                name="client/new"
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen
+                name="onboarding"
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
               <Stack.Screen name="backup" />
               <Stack.Screen name="privacy" />
               <Stack.Screen name="account/delete" />
