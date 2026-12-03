@@ -1,0 +1,21 @@
+# CI runs on Linux and checks formatting with LF. A Windows checkout with
+# core.autocrlf=true turns every file into CRLF, so `npm run format:check`
+# fails locally on files that are already fine in the repository. Keeping LF
+# in the working tree on every platform makes the local check match CI.
+* text=auto eol=lf
+
+# Binaries are stored and checked out untouched.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.wav binary
+*.pdf binary
+*.zip binary
