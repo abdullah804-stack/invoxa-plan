@@ -9,7 +9,7 @@ import { useProfile, useTeam } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { ACCENTS, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { buildKind } from '../../src/lib/devMenu';
+import { buildKind, serverHost } from '../../src/lib/devMenu';
 import { roleLabel } from '../../src/lib/labels';
 
 /**
@@ -217,7 +217,9 @@ export default function MoreScreen() {
           <Text style={[typeScale.small, { color: colors.textMuted }]}>
             Invoxa {version} · Say it. Send it. Get paid.
           </Text>
-          <Text style={[typeScale.small, { color: colors.textMuted }]}>{buildKind()}</Text>
+          <Text style={[typeScale.small, { color: colors.textMuted }]}>
+            {buildKind()} · {serverHost()}
+          </Text>
         </View>
       </ScrollView>
     </Screen>

@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { API_URL } from '../api/client';
 import { requireOptionalNativeModule } from 'expo';
 
 /**
@@ -80,4 +81,13 @@ export function buildKind(): string {
     return devMenuPreferences() ? 'Development build' : 'Installed build';
   }
   return 'Development build';
+}
+
+/** The server this build talks to, e.g. "invoxa-api-t3yj.onrender.com", so a wrong address is visible on screen. */
+export function serverHost(): string {
+  try {
+    return new URL(API_URL).host;
+  } catch {
+    return API_URL;
+  }
 }
