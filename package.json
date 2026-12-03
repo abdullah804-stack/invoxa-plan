@@ -13,6 +13,7 @@
   "scripts": {
     "dev:api": "npm run dev --workspace @invoxa/api",
     "dev:mobile": "npm run start --workspace @invoxa/mobile",
+    "eas-build-post-install": "npm run build:shared",
     "build:shared": "npm run build --workspace @invoxa/shared",
     "build:web": "npm run build:shared && npm run build:web --workspace @invoxa/mobile",
     "build:preview": "cd apps/mobile && npx --yes eas-cli build --profile preview --platform android",
