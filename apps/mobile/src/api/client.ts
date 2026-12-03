@@ -19,7 +19,9 @@ if (
   isProductionBuild &&
   (!API_URL.startsWith('https://') || /localhost|127\.0\.0\.1/i.test(API_URL))
 ) {
-  throw new Error('Invoxa release builds require a public HTTPS API URL. Check EXPO_PUBLIC_API_URL.');
+  throw new Error(
+    'Invoxa release builds require a public HTTPS API URL. Check EXPO_PUBLIC_API_URL.',
+  );
 }
 
 export interface ApiFieldError {
