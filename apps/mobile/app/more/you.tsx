@@ -10,7 +10,7 @@ import { MenuDivider, MenuRow } from '../../src/components/MenuRow';
 import { PageHeader } from '../../src/components/PageHeader';
 import { Segmented } from '../../src/components/Segmented';
 import { useSession } from '../../src/auth/SessionProvider';
-import { buildKind } from '../../src/lib/devMenu';
+import { buildKind, serverHost } from '../../src/lib/devMenu';
 import {
   APP_LOCK_TIMEOUTS,
   checkBiometrics,
@@ -212,7 +212,7 @@ export default function YouSettingsScreen() {
         </Text>
         {activeRole ? (
           <Text style={[typeScale.small, { color: colors.textMuted }]}>
-            {roleLabel(activeRole)} · Invoxa {version} · {buildKind()}
+            {roleLabel(activeRole)} · Invoxa {version} · {buildKind()} · {serverHost()}
           </Text>
         ) : null}
         <Button title="Sign out" variant="danger" onPress={() => void signOut()} />
