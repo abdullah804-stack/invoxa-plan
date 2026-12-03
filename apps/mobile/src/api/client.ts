@@ -12,12 +12,12 @@ const configuredApiUrl = process.env['EXPO_PUBLIC_API_URL'];
 const isProductionBuild = process.env['NODE_ENV'] === 'production';
 
 export const API_URL = (
+  configuredApiUrl ?? (isProductionBuild ? PRODUCTION_API_URL : LOCAL_API_URL)
 ).replace(/\/+$/, '');
-).replace(/\\/+$/, '');
 
 if (
+  isProductionBuild &&
   (!API_URL.startsWith('https://') || /localhost|127\.0\.0\.1/i.test(API_URL))
-  (!API_URL.startsWith('https://') || /localhost|127\\.0\\.0\\.1/i.test(API_URL))
 ) {
   throw new Error('Invoxa release builds require a public HTTPS API URL. Check EXPO_PUBLIC_API_URL.');
 }
