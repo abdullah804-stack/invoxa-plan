@@ -1,13 +1,16 @@
 name: Format PR files
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - redesign/home-dashboard-command-center
 
 permissions:
   contents: write
 
 jobs:
   format:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Format the files failing CI
+      - name: Format files failing CI
         run: npx prettier --write apps/mobile/app.json apps/mobile/src/api/client.ts
       - name: Commit formatting changes
         run: |
