@@ -27,6 +27,16 @@ services:
       # The deployed web origin(s), comma separated, https only.
       - key: CORS_ORIGINS
         sync: false
+      # "Continue with Google" needs all three. Without any one of them the
+      # button cannot work. PUBLIC_API_URL is this service's own https address,
+      # with no /api/v1 and no trailing slash. The redirect URI registered in
+      # Google Cloud is PUBLIC_API_URL + /api/v1/auth/google/callback.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
       # Optional: without it the AI screens say it is not set up.
       - key: GEMINI_API_KEY
         sync: false
