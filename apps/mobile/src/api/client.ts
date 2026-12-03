@@ -10,9 +10,14 @@ const LOCAL_API_URL = 'http://localhost:4000/api/v1';
 const PRODUCTION_API_URL = 'https://invoxa-api-t3yj.onrender.com/api/v1';
 const configuredApiUrl = process.env['EXPO_PUBLIC_API_URL'];
 const isProductionBuild = process.env['NODE_ENV'] === 'production';
+// `localhost` only means "this computer" in a browser running on that computer.
+// On a phone it means the phone itself, so a native build (release, development
+// or preview) must never fall back to it: it uses the deployed API unless
+// EXPO_PUBLIC_API_URL says otherwise (for example a LAN address in .env).
+const isWeb = process.env['EXPO_OS'] === 'web';
 
 export const API_URL = (
-  configuredApiUrl ?? (isProductionBuild ? PRODUCTION_API_URL : LOCAL_API_URL)
+  configuredApiUrl ?? (isProductionBuild || !isWeb ? PRODUCTION_API_URL : LOCAL_API_URL)
 ).replace(/\/+$/, '');
 
 if (
