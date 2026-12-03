@@ -1,0 +1,77 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_profile:
+        description: EAS build profile
+        required: true
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required Expo configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add an Expo access token as the GitHub Actions secret EXPO_TOKEN (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify EAS project is linked
+        working-directory: apps/mobile
+        run: |
+          node -e "const c=require('./app.json').expo; if(!c.extra?.eas?.projectId){console.error('Missing expo.extra.eas.projectId. Link this app to an Expo project with: npx eas-cli project:init'); process.exit(1)}"
+
+      - name: Start Android APK build
+        id: eas
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_PROFILE: ${{ inputs.build_profile }}
+        run: |
+          npx --yes eas-cli@latest build --platform android --profile "$BUILD_PROFILE" --non-interactive --wait --json > eas-build.json
+          node -e "const fs=require('fs'); const d=JSON.parse(fs.readFileSync('eas-build.json','utf8')); const b=Array.isArray(d)?d[0]:d; if(!b?.id){console.error(fs.readFileSync('eas-build.json','utf8')); process.exit(1)} fs.writeFileSync('build-id.txt',b.id); console.log('EAS build ID:',b.id)"
+
+      - name: Download APK
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          mkdir -p ../../apk-output
+          cd ../../apk-output
+          npx --yes eas-cli@latest build:download --build-id "$(cat ../apps/mobile/build-id.txt)" --non-interactive
+          APK="$(find . -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::EAS build completed but no APK file was downloaded."
+            exit 1
+          fi
+          cp "$APK" Invoxa-Android.apk
+
+      - name: Upload downloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Invoxa-Android-APK
+          path: apk-output/Invoxa-Android.apk
+          if-no-files-found: error
+          retention-days: 14
