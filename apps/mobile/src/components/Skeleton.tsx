@@ -89,15 +89,13 @@ export function SkeletonHome() {
       <Skeleton width="64%" height={30} />
       <Skeleton width="42%" height={18} />
       <Skeleton height={214} round={radius.card} />
-      <Skeleton height={78} round={radius.card} />
-      <Skeleton width="38%" height={18} />
+      <Skeleton height={168} round={radius.card} />
       <View style={styles.homeGrid}>
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width="47%" height={122} round={radius.card} />
-        ))}
+        <Skeleton width="58%" height={52} round={radius.input} />
+        <Skeleton width="38%" height={52} round={radius.input} />
       </View>
       <Skeleton width="42%" height={18} />
-      <Skeleton height={256} round={radius.card} />
+      <Skeleton height={308} round={radius.card} />
     </View>
   );
 }

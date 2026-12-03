@@ -6,6 +6,8 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import type { CurrencySummary, DocumentRecord, ReminderItem } from '../../src/api/types';
 import { useProfile, useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
+import { Avatar } from '../../src/components/Avatar';
+import { Money } from '../../src/components/Money';
 import { EmptyState, ErrorState } from '../../src/components/States';
 import { PressableScale } from '../../src/components/PressableScale';
 import { ReminderSheet } from '../../src/components/ReminderSheet';
@@ -17,7 +19,7 @@ import { HomeHeader } from '../../src/features/home/HomeHeader';
 import { MoneyHero } from '../../src/features/home/MoneyHero';
 import { errorMessage } from '../../src/lib/errors';
 import { longDate } from '../../src/lib/labels';
-import { motion, radius, spacing, typeScale } from '../../src/theme/tokens';
+import { fonts, motion, radius, spacing, typeScale } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -32,10 +34,9 @@ type ReminderTarget = {
   daysUntilDue: number;
 };
 
-type ActionItem = {
+type UtilityItem = {
   key: string;
   label: string;
-  description: string;
   icon: IconName;
   onPress: () => void;
 };
@@ -91,77 +92,92 @@ function SectionHead({
   );
 }
 
-function ActionTile({ item }: { item: ActionItem }) {
-  const { colors } = useTheme();
-  return (
-    <PressableScale
-      onPress={item.onPress}
-      scaleTo={0.97}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.label}. ${item.description}`}
-      style={styles.actionHost}
-    >
-      <View
-        style={[styles.actionTile, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      >
-        <View style={[styles.actionIcon, { backgroundColor: colors.neonSoft }]}>
-          <Ionicons name={item.icon} size={18} color={colors.neonText} />
-        </View>
-        <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>
-          {item.label}
-        </Text>
-        <Text style={[styles.actionDescription, { color: colors.textMuted }]} numberOfLines={2}>
-          {item.description}
-        </Text>
-      </View>
-    </PressableScale>
-  );
-}
-
-function AttentionRow({
+/**
+ * The single most urgent thing on the books, as a person rather than a row in
+ * a report: the client, why it matters, what it is worth, and the one action
+ * that moves it. Everything else waits behind "see more".
+ */
+function FocusCard({
   item,
+  more,
   language,
   canRemind,
   onOpen,
   onRemind,
+  onSeeAll,
 }: {
   item: ReminderItem;
+  more: number;
   language: string;
   canRemind: boolean;
   onOpen: () => void;
   onRemind: () => void;
+  onSeeAll: () => void;
 }) {
   const { colors } = useTheme();
   const overdue = item.daysUntilDue < 0;
 
   return (
-    <View style={styles.attentionRow}>
-      <PressableScale onPress={onOpen} scaleTo={0.99} style={styles.attentionMain}>
-        <Text style={[styles.attentionClient, { color: colors.text }]} numberOfLines={1}>
-          {item.clientName ?? 'Client'}
+    <View style={[styles.focus, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={styles.focusHead}>
+        <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Needs a nudge</Text>
+        <Text style={[styles.focusCount, { color: overdue ? colors.danger : colors.warning }]}>
+          {overdue ? 'Overdue' : 'Due soon'}
         </Text>
-        <Text style={[styles.attentionMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {item.number ?? 'Invoice'} ·{' '}
-          <Text style={{ color: overdue ? colors.danger : colors.textMuted }}>
-            {daysPhrase(item.daysUntilDue)}
+      </View>
+
+      <PressableScale onPress={onOpen} scaleTo={0.99} style={styles.focusMain}>
+        <Avatar name={item.clientName ?? 'Client'} size={44} />
+        <View style={styles.focusCopy}>
+          <Text style={[styles.focusClient, { color: colors.text }]} numberOfLines={1}>
+            {item.clientName ?? 'Client'}
           </Text>
-        </Text>
-        <Text style={[styles.attentionAmount, { color: colors.text }]} numberOfLines={1}>
-          {formatMoney(item.balance, item.currency, language)}
-        </Text>
+          <Text style={[styles.focusMeta, { color: colors.textMuted }]} numberOfLines={1}>
+            {item.number ?? 'Invoice'} ·{' '}
+            <Text style={{ color: overdue ? colors.danger : colors.textMuted }}>
+              {daysPhrase(item.daysUntilDue)}
+            </Text>
+          </Text>
+        </View>
+        <Money
+          amount={item.balance}
+          currency={item.currency}
+          size="md"
+          language={language}
+          numberOfLines={1}
+        />
       </PressableScale>
-      {canRemind ? (
+
+      <View style={[styles.focusActions, { borderTopColor: colors.border }]}>
+        {canRemind ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Prepare a reminder for ${item.clientName ?? 'client'}`}
+            onPress={onRemind}
+            style={({ pressed }) => [
+              styles.focusPrimary,
+              { backgroundColor: colors.neon, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.onNeon} />
+            <Text style={[styles.focusPrimaryText, { color: colors.onNeon }]}>Remind</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Prepare payment reminder for ${item.clientName ?? 'client'}`}
-          onPress={onRemind}
-          style={[styles.remindButton, { backgroundColor: colors.neonSoft }]}
+          accessibilityLabel={
+            more > 0 ? `See ${more} more unpaid invoices` : 'See all unpaid invoices'
+          }
+          onPress={onSeeAll}
           hitSlop={8}
+          style={({ pressed }) => [styles.focusLink, pressed ? styles.pressed : null]}
         >
-          <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.neonText} />
-          <Text style={[styles.remindText, { color: colors.neonText }]}>Remind</Text>
+          <Text style={[styles.link, { color: colors.neonText }]} numberOfLines={1}>
+            {more > 0 ? `${more} more unpaid` : 'All unpaid'}
+          </Text>
+          <Ionicons name="arrow-forward" size={13} color={colors.neonText} />
         </Pressable>
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -178,6 +194,7 @@ function RecentInvoiceRow({
   const { colors } = useTheme();
   return (
     <PressableScale onPress={onPress} scaleTo={0.99} style={styles.recentRow}>
+      <Avatar name={document.clientName ?? 'No client'} size={30} />
       <View style={styles.recentCopy}>
         <Text style={[styles.recentClient, { color: colors.text }]} numberOfLines={1}>
           {document.clientName ?? 'No client'}
@@ -198,10 +215,9 @@ function RecentInvoiceRow({
 }
 
 /**
- * Home is a daily business dashboard: where the money stands, what needs a
- * nudge, the few actions people use most and the latest invoices. One gutter,
- * one section rhythm and one card language, so the page reads in a single
- * column instead of pressing against the screen edges.
+ * Home is the daily answer to three questions: where the money stands, what
+ * needs me next, and what just happened. One number, one focus, one primary
+ * action; the rest of the toolkit stays quiet and out of the way.
  */
 export default function DashboardScreen() {
   const { colors } = useTheme();
@@ -243,11 +259,12 @@ export default function DashboardScreen() {
 
   const attentionItems = useMemo(
     () =>
-      [...(reminders.data?.overdue ?? []), ...(reminders.data?.dueSoon ?? [])]
-        .sort((a, b) => b.priority - a.priority)
-        .slice(0, 3),
+      [...(reminders.data?.overdue ?? []), ...(reminders.data?.dueSoon ?? [])].sort(
+        (a, b) => b.priority - a.priority,
+      ),
     [reminders.data],
   );
+  const focus = attentionItems[0];
 
   const askReminder = (item: ReminderItem) => {
     setReminderTarget({
@@ -261,35 +278,12 @@ export default function DashboardScreen() {
     });
   };
 
-  const actions: ActionItem[] = [
-    ...(canCreate
-      ? [
-          {
-            key: 'invoice',
-            label: 'New invoice',
-            description: 'Create and send a bill',
-            icon: 'add-circle-outline' as const,
-            onPress: () => router.push('/document/new?docType=invoice'),
-          },
-        ]
-      : []),
-    ...(canAi
-      ? [
-          {
-            key: 'describe',
-            label: 'Describe an invoice',
-            description: 'Turn a sentence into a draft',
-            icon: 'sparkles-outline' as const,
-            onPress: () => router.push('/document/ai'),
-          },
-        ]
-      : []),
+  const utilities: UtilityItem[] = [
     ...(canExpenses
       ? [
           {
             key: 'expense',
-            label: 'Add an expense',
-            description: 'Record a business cost',
+            label: 'Add expense',
             icon: 'receipt-outline' as const,
             onPress: () => router.push('/expense/new'),
           },
@@ -300,7 +294,6 @@ export default function DashboardScreen() {
           {
             key: 'time',
             label: 'Track time',
-            description: 'Log time on a project',
             icon: 'timer-outline' as const,
             onPress: () => router.push('/time/new'),
           },
@@ -414,39 +407,18 @@ export default function DashboardScreen() {
               </View>
             </Reveal>
 
-            {attentionItems.length > 0 ? (
-              <Reveal delay={motion.stagger * 2}>
-                <View style={styles.section}>
-                  <SectionHead
-                    title="Needs your attention"
-                    actionLabel="All unpaid"
-                    onAction={() => router.push('/invoices?filter=unpaid')}
-                  />
-                  <View
-                    style={[
-                      styles.listCard,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                    ]}
-                  >
-                    {attentionItems.map((item, index) => (
-                      <View key={item.id}>
-                        {index > 0 ? (
-                          <View style={[styles.separator, { backgroundColor: colors.border }]} />
-                        ) : null}
-                        <AttentionRow
-                          item={item}
-                          language={language}
-                          canRemind={canRemind}
-                          onOpen={() => router.push(`/document/${item.id}`)}
-                          onRemind={() => askReminder(item)}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </Reveal>
-            ) : (
-              <Reveal delay={motion.stagger * 2}>
+            <Reveal delay={motion.stagger * 2}>
+              {focus ? (
+                <FocusCard
+                  item={focus}
+                  more={attentionItems.length - 1}
+                  language={language}
+                  canRemind={canRemind}
+                  onOpen={() => router.push(`/document/${focus.id}`)}
+                  onRemind={() => askReminder(focus)}
+                  onSeeAll={() => router.push('/invoices?filter=unpaid')}
+                />
+              ) : (
                 <View
                   style={[
                     styles.clearState,
@@ -461,25 +433,87 @@ export default function DashboardScreen() {
                       You're up to date
                     </Text>
                     <Text style={[styles.helper, { color: colors.textMuted }]}>
-                      No overdue or upcoming invoices need your attention.
+                      Nothing is overdue. Your next invoice will show up here.
                     </Text>
                   </View>
                 </View>
-              </Reveal>
-            )}
+              )}
+            </Reveal>
 
-            {actions.length > 0 ? (
+            {(canCreate || canAi) && (
               <Reveal delay={motion.stagger * 3}>
                 <View style={styles.section}>
-                  <SectionHead title="Quick actions" />
-                  <View style={styles.actionGrid}>
-                    {actions.map((item) => (
-                      <ActionTile key={item.key} item={item} />
-                    ))}
+                  <View style={styles.createRow}>
+                    {canCreate ? (
+                      <PressableScale
+                        onPress={() => router.push('/document/new?docType=invoice')}
+                        scaleTo={0.98}
+                        accessibilityRole="button"
+                        accessibilityLabel="New invoice"
+                        style={styles.createPrimary}
+                      >
+                        <View style={[styles.primaryButton, { backgroundColor: colors.neon }]}>
+                          <Ionicons name="add" size={19} color={colors.onNeon} />
+                          <Text style={[styles.primaryText, { color: colors.onNeon }]}>
+                            New invoice
+                          </Text>
+                        </View>
+                      </PressableScale>
+                    ) : null}
+                    {canAi ? (
+                      <PressableScale
+                        onPress={() => router.push('/document/ai')}
+                        scaleTo={0.98}
+                        accessibilityRole="button"
+                        accessibilityLabel="Describe an invoice"
+                        style={styles.createSecondary}
+                      >
+                        <View
+                          style={[
+                            styles.secondaryButton,
+                            { backgroundColor: colors.surface, borderColor: colors.border },
+                          ]}
+                        >
+                          <Ionicons name="sparkles" size={17} color={colors.neonText} />
+                          <Text style={[styles.secondaryText, { color: colors.text }]}>
+                            Describe
+                          </Text>
+                        </View>
+                      </PressableScale>
+                    ) : null}
                   </View>
+
+                  {utilities.length > 0 ? (
+                    <View style={styles.utilityRow}>
+                      {utilities.map((item, index) => (
+                        <View key={item.key} style={styles.utilitySlot}>
+                          {index > 0 ? (
+                            <View
+                              style={[styles.utilityDivider, { backgroundColor: colors.border }]}
+                            />
+                          ) : null}
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={item.label}
+                            onPress={item.onPress}
+                            hitSlop={6}
+                            style={({ pressed }) => [
+                              styles.utility,
+                              pressed ? styles.pressed : null,
+                            ]}
+                          >
+                            <Ionicons name={item.icon} size={15} color={colors.textMuted} />
+                            <Text style={[styles.utilityText, { color: colors.textMuted }]}>
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                 </View>
               </Reveal>
-            ) : null}
+            )}
 
             <Reveal delay={motion.stagger * 4}>
               <View style={styles.section}>
@@ -553,8 +587,7 @@ export default function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  // The page gutter: every card, section title and list sits inside it, so
-  // nothing touches the screen edges.
+  // One page gutter: every card, section title and list sits inside it.
   content: {
     paddingTop: spacing.md,
     paddingBottom: spacing.xxl + spacing.xl,
@@ -598,6 +631,69 @@ const styles = StyleSheet.create({
     ...typeScale.tiny,
     letterSpacing: 0.6,
   },
+  focus: {
+    borderWidth: 1,
+    borderRadius: radius.card,
+    overflow: 'hidden',
+  },
+  focusHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+  },
+  focusCount: {
+    ...typeScale.tiny,
+    letterSpacing: 0.3,
+  },
+  focusMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  focusCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  focusClient: {
+    ...typeScale.section,
+  },
+  focusMeta: {
+    ...typeScale.tiny,
+    fontFamily: 'Inter_400Regular',
+  },
+  focusActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  focusPrimary: {
+    minHeight: 36,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  focusPrimaryText: {
+    ...typeScale.small,
+    fontFamily: fonts.bodySemibold,
+  },
+  focusLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
   listCard: {
     borderWidth: 1,
     borderRadius: radius.card,
@@ -607,79 +703,71 @@ const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
   },
-  attentionRow: {
+  createRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md + 2,
-  },
-  attentionMain: {
-    flex: 1,
-    gap: 3,
-  },
-  attentionClient: {
-    ...typeScale.bodyStrong,
-  },
-  attentionMeta: {
-    ...typeScale.tiny,
-    fontFamily: 'Inter_400Regular',
-  },
-  attentionAmount: {
-    ...typeScale.moneySmall,
-    fontSize: 18,
-    lineHeight: 24,
-    marginTop: 2,
-  },
-  remindButton: {
-    minHeight: 34,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  remindText: {
-    ...typeScale.tiny,
-  },
-  actionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
-  actionHost: {
-    width: '47%',
-    flexGrow: 1,
-  },
-  actionTile: {
-    minHeight: 122,
-    borderWidth: 1,
-    borderRadius: radius.card,
-    padding: spacing.md + 2,
-    justifyContent: 'flex-start',
+    alignItems: 'stretch',
     gap: spacing.sm,
   },
-  actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
+  createPrimary: {
+    flex: 3,
+  },
+  createSecondary: {
+    flex: 2,
+  },
+  primaryButton: {
+    height: 52,
+    borderRadius: radius.input,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    gap: spacing.xs + 2,
   },
-  actionLabel: {
+  primaryText: {
     ...typeScale.bodyStrong,
-    fontSize: 14,
-    lineHeight: 19,
+    fontFamily: fonts.headingSemibold,
+    fontSize: 15,
   },
-  actionDescription: {
-    ...typeScale.tiny,
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: 'Inter_400Regular',
+  secondaryButton: {
+    height: 52,
+    borderRadius: radius.input,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+  },
+  secondaryText: {
+    ...typeScale.small,
+    fontFamily: fonts.bodySemibold,
+  },
+  utilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+  },
+  utilitySlot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  utilityDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 14,
+  },
+  utility: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: spacing.xs,
+  },
+  utilityText: {
+    ...typeScale.small,
+    fontSize: 12,
   },
   recentRow: {
-    minHeight: 72,
+    minHeight: 74,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
