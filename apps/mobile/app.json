@@ -2,6 +2,7 @@
   "expo": {
     "name": "Invoxa",
     "slug": "invoxa",
+    "owner": "ai_abdullah2026",
     "version": "1.0.0",
     "scheme": "invoxa",
     "orientation": "portrait",
@@ -67,6 +68,11 @@
     "experiments": {
       "typedRoutes": false
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "d1085db3-29b4-4f61-a353-4fe55469c943"
+      }
+    }
   }
 }

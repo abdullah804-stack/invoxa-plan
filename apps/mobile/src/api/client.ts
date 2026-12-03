@@ -1,12 +1,28 @@
 /**
- * The only place the app talks to the network. Every request carries the JWT,
- * the active business and the device time zone (so overdue is judged in the
- * user's own day), and any 401 signs the session out.
+ * Centralized mobile API client.
+ *
+ * Release builds must never silently target the device's localhost. Localhost
+ * remains the default only for local development; EAS preview/production
+ * profiles explicitly inject the deployed HTTPS API origin.
  */
 
-const FALLBACK_API_URL = 'http://localhost:4000/api/v1';
+const LOCAL_API_URL = 'http://localhost:4000/api/v1';
+const PRODUCTION_API_URL = 'https://invoxa-api-t3yj.onrender.com/api/v1';
+const configuredApiUrl = process.env['EXPO_PUBLIC_API_URL'];
+const isProductionBuild = process.env['NODE_ENV'] === 'production';
 
-export const API_URL = (process.env['EXPO_PUBLIC_API_URL'] ?? FALLBACK_API_URL).replace(/\/+$/, '');
+export const API_URL = (
+  configuredApiUrl ?? (isProductionBuild ? PRODUCTION_API_URL : LOCAL_API_URL)
+).replace(/\/+$/, '');
+
+if (
+  isProductionBuild &&
+  (!API_URL.startsWith('https://') || /localhost|127\.0\.0\.1/i.test(API_URL))
+) {
+  throw new Error(
+    'Invoxa release builds require a public HTTPS API URL. Check EXPO_PUBLIC_API_URL.',
+  );
+}
 
 export interface ApiFieldError {
   path?: string;

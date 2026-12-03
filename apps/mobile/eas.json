@@ -10,12 +10,18 @@
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://invoxa-api-t3yj.onrender.com/api/v1"
+      },
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
       "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://invoxa-api-t3yj.onrender.com/api/v1"
+      },
       "android": {
         "buildType": "app-bundle"
       }
