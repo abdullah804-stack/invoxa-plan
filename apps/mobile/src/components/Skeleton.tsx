@@ -75,27 +75,29 @@ export function SkeletonRows({ rows = 3 }: { rows?: number }) {
 }
 
 /**
- * The Home loading state, shaped exactly like the page it replaces: the money
- * carousel, the next-action card, the quick chips, the feature deck and the
- * invoice row all keep their height, so nothing moves when the data lands.
+ * The Home loading state, shaped like the page it replaces: the header, the
+ * money card, the status row, the quick actions and the invoice list keep their
+ * heights, so nothing jumps when the data lands.
  */
 export function SkeletonHome() {
   return (
     <View style={styles.home}>
-      <Skeleton height={196} round={radius.card} />
-      <Skeleton height={18} width="22%" round={radius.pill} style={styles.homeDots} />
-      <Skeleton height={96} round={radius.card} />
-      <View style={styles.homeRow}>
+      <View style={styles.homeBar}>
+        <Skeleton width={44} height={44} round={radius.pill} />
+        <Skeleton width="50%" height={14} />
+      </View>
+      <Skeleton width="64%" height={30} />
+      <Skeleton width="42%" height={18} />
+      <Skeleton height={214} round={radius.card} />
+      <Skeleton height={78} round={radius.card} />
+      <Skeleton width="38%" height={18} />
+      <View style={styles.homeGrid}>
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width={52} height={52} round={radius.pill} />
+          <Skeleton key={index} width="47%" height={122} round={radius.card} />
         ))}
       </View>
-      <Skeleton height={206} round={radius.card} />
-      <View style={styles.homeHeader}>
-        <Skeleton width="45%" height={32} round={radius.pill} />
-        <Skeleton width={60} height={16} />
-      </View>
-      <Skeleton height={96} round={radius.card} />
+      <Skeleton width="42%" height={18} />
+      <Skeleton height={256} round={radius.card} />
     </View>
   );
 }
@@ -117,16 +119,14 @@ const styles = StyleSheet.create({
   home: {
     gap: 16,
   },
-  homeHeader: {
+  homeBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  homeRow: {
-    flexDirection: 'row',
     gap: 12,
   },
-  homeDots: {
-    alignSelf: 'center',
+  homeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
 });

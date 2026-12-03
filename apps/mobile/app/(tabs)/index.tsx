@@ -59,6 +59,38 @@ function emptyCurrency(currency: string): CurrencySummary {
   return { currency, billed: 0, paid: 0, outstanding: 0, overdue: 0 };
 }
 
+/** One section title with at most one quiet action on the right. */
+function SectionHead({
+  title,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={styles.sectionHead}>
+      <Text style={[styles.sectionTitle, { color: colors.text }]} numberOfLines={1}>
+        {title}
+      </Text>
+      {actionLabel && onAction ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          onPress={onAction}
+          hitSlop={10}
+          style={({ pressed }) => (pressed ? styles.pressed : null)}
+        >
+          <Text style={[styles.link, { color: colors.neonText }]}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 function ActionTile({ item }: { item: ActionItem }) {
   const { colors } = useTheme();
   return (
@@ -73,15 +105,14 @@ function ActionTile({ item }: { item: ActionItem }) {
         style={[styles.actionTile, { backgroundColor: colors.surface, borderColor: colors.border }]}
       >
         <View style={[styles.actionIcon, { backgroundColor: colors.neonSoft }]}>
-          <Ionicons name={item.icon} size={19} color={colors.neonText} />
+          <Ionicons name={item.icon} size={18} color={colors.neonText} />
         </View>
-        <View style={styles.actionCopy}>
-          <Text style={[styles.actionLabel, { color: colors.text }]}>{item.label}</Text>
-          <Text style={[styles.actionDescription, { color: colors.textMuted }]} numberOfLines={2}>
-            {item.description}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+        <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>
+          {item.label}
+        </Text>
+        <Text style={[styles.actionDescription, { color: colors.textMuted }]} numberOfLines={2}>
+          {item.description}
+        </Text>
       </View>
     </PressableScale>
   );
@@ -102,32 +133,20 @@ function AttentionRow({
 }) {
   const { colors } = useTheme();
   const overdue = item.daysUntilDue < 0;
+
   return (
-    <View
-      style={[styles.attentionRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
-    >
+    <View style={styles.attentionRow}>
       <PressableScale onPress={onOpen} scaleTo={0.99} style={styles.attentionMain}>
-        <View style={styles.attentionTop}>
-          <Text style={[styles.attentionClient, { color: colors.text }]} numberOfLines={1}>
-            {item.clientName ?? 'Client'}
-          </Text>
-          <View
-            style={[
-              styles.statusTag,
-              { backgroundColor: overdue ? colors.dangerSoft : colors.warningSoft },
-            ]}
-          >
-            <Text
-              style={[styles.statusTagText, { color: overdue ? colors.danger : colors.warning }]}
-            >
-              {overdue ? 'Overdue' : 'Due soon'}
-            </Text>
-          </View>
-        </View>
-        <Text style={[styles.attentionMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {item.number ?? 'Invoice'} · {daysPhrase(item.daysUntilDue)}
+        <Text style={[styles.attentionClient, { color: colors.text }]} numberOfLines={1}>
+          {item.clientName ?? 'Client'}
         </Text>
-        <Text style={[styles.attentionAmount, { color: colors.text }]}>
+        <Text style={[styles.attentionMeta, { color: colors.textMuted }]} numberOfLines={1}>
+          {item.number ?? 'Invoice'} ·{' '}
+          <Text style={{ color: overdue ? colors.danger : colors.textMuted }}>
+            {daysPhrase(item.daysUntilDue)}
+          </Text>
+        </Text>
+        <Text style={[styles.attentionAmount, { color: colors.text }]} numberOfLines={1}>
           {formatMoney(item.balance, item.currency, language)}
         </Text>
       </PressableScale>
@@ -139,7 +158,7 @@ function AttentionRow({
           style={[styles.remindButton, { backgroundColor: colors.neonSoft }]}
           hitSlop={8}
         >
-          <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.neonText} />
+          <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.neonText} />
           <Text style={[styles.remindText, { color: colors.neonText }]}>Remind</Text>
         </Pressable>
       ) : null}
@@ -164,8 +183,8 @@ function RecentInvoiceRow({
           {document.clientName ?? 'No client'}
         </Text>
         <Text style={[styles.recentMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {document.number ?? 'Draft'} ·{' '}
-          {document.dueDate ? `Due ${formatDate(document.dueDate)}` : 'No due date'}
+          {document.number ?? 'Draft'}
+          {document.dueDate ? ` · Due ${formatDate(document.dueDate)}` : ' · No due date'}
         </Text>
       </View>
       <View style={styles.recentRight}>
@@ -174,16 +193,15 @@ function RecentInvoiceRow({
         </Text>
         <StatusPill status={document.shownStatus} />
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </PressableScale>
   );
 }
 
 /**
- * Home is a daily business dashboard: financial position, items needing
- * attention, the few actions people use most, and recent invoices. Navigation
- * to specialist tools stays in the app tabs and More screen rather than being
- * repeated as decorative feature tiles here.
+ * Home is a daily business dashboard: where the money stands, what needs a
+ * nudge, the few actions people use most and the latest invoices. One gutter,
+ * one section rhythm and one card language, so the page reads in a single
+ * column instead of pressing against the screen edges.
  */
 export default function DashboardScreen() {
   const { colors } = useTheme();
@@ -260,7 +278,7 @@ export default function DashboardScreen() {
           {
             key: 'describe',
             label: 'Describe an invoice',
-            description: 'Turn a sentence into an editable draft',
+            description: 'Turn a sentence into a draft',
             icon: 'sparkles-outline' as const,
             onPress: () => router.push('/document/ai'),
           },
@@ -282,7 +300,7 @@ export default function DashboardScreen() {
           {
             key: 'time',
             label: 'Track time',
-            description: 'Start or add project time',
+            description: 'Log time on a project',
             icon: 'timer-outline' as const,
             onPress: () => router.push('/time/new'),
           },
@@ -315,14 +333,14 @@ export default function DashboardScreen() {
                   styles.currencyChip,
                   {
                     backgroundColor: selected ? colors.neon : 'transparent',
-                    borderColor: selected ? colors.neon : colors.border,
+                    borderColor: selected ? colors.neon : colors.inverseBorder,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.currencyText,
-                    { color: selected ? colors.onNeon : colors.textMuted },
+                    { color: selected ? colors.onNeon : colors.inverseMuted },
                   ]}
                 >
                   {entry.currency}
@@ -341,7 +359,7 @@ export default function DashboardScreen() {
   };
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
+    <Screen edges={['top', 'left', 'right']} glow>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -358,7 +376,8 @@ export default function DashboardScreen() {
         }
       >
         <HomeHeader
-          firstName={`${greeting()}, ${firstName}`}
+          greeting={`${greeting()},`}
+          firstName={firstName}
           businessName={businessName}
           logoUri={profile.data?.logo?.dataUrl}
           dateLabel={longDate(data?.today)}
@@ -381,23 +400,11 @@ export default function DashboardScreen() {
           <>
             <Reveal delay={motion.stagger}>
               <View style={styles.section}>
-                <View style={styles.sectionHeading}>
-                  <View>
-                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                      Financial overview
-                    </Text>
-                    <Text style={[typeScale.section, { color: colors.text }]}>
-                      Your money at a glance
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push('/reports')}
-                    hitSlop={10}
-                  >
-                    <Text style={[styles.link, { color: colors.neonText }]}>Reports</Text>
-                  </Pressable>
-                </View>
+                <SectionHead
+                  title="Your money at a glance"
+                  actionLabel="Reports"
+                  onAction={() => router.push('/reports')}
+                />
                 <MoneyHero summary={hero} language={language} footer={currencyFooter} />
                 {currencies.length > 1 ? (
                   <Text style={[styles.helper, { color: colors.textMuted }]}>
@@ -410,31 +417,32 @@ export default function DashboardScreen() {
             {attentionItems.length > 0 ? (
               <Reveal delay={motion.stagger * 2}>
                 <View style={styles.section}>
-                  <View style={styles.sectionHeading}>
-                    <View style={styles.headingCopy}>
-                      <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Priority</Text>
-                      <Text style={[typeScale.section, { color: colors.text }]}>
-                        Needs your attention
-                      </Text>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => router.push('/invoices?filter=unpaid')}
-                      hitSlop={10}
-                    >
-                      <Text style={[styles.link, { color: colors.neonText }]}>All unpaid</Text>
-                    </Pressable>
+                  <SectionHead
+                    title="Needs your attention"
+                    actionLabel="All unpaid"
+                    onAction={() => router.push('/invoices?filter=unpaid')}
+                  />
+                  <View
+                    style={[
+                      styles.listCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    {attentionItems.map((item, index) => (
+                      <View key={item.id}>
+                        {index > 0 ? (
+                          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+                        ) : null}
+                        <AttentionRow
+                          item={item}
+                          language={language}
+                          canRemind={canRemind}
+                          onOpen={() => router.push(`/document/${item.id}`)}
+                          onRemind={() => askReminder(item)}
+                        />
+                      </View>
+                    ))}
                   </View>
-                  {attentionItems.map((item) => (
-                    <AttentionRow
-                      key={item.id}
-                      item={item}
-                      language={language}
-                      canRemind={canRemind}
-                      onOpen={() => router.push(`/document/${item.id}`)}
-                      onRemind={() => askReminder(item)}
-                    />
-                  ))}
                 </View>
               </Reveal>
             ) : (
@@ -445,10 +453,10 @@ export default function DashboardScreen() {
                     { borderColor: colors.border, backgroundColor: colors.surface },
                   ]}
                 >
-                  <View style={[styles.clearIcon, { backgroundColor: colors.successSoft }]}>
-                    <Ionicons name="checkmark-circle-outline" size={20} color={colors.success} />
+                  <View style={[styles.clearIcon, { backgroundColor: colors.neonSoft }]}>
+                    <Ionicons name="checkmark" size={18} color={colors.neonText} />
                   </View>
-                  <View style={styles.headingCopy}>
+                  <View style={styles.clearCopy}>
                     <Text style={[styles.clearTitle, { color: colors.text }]}>
                       You're up to date
                     </Text>
@@ -463,14 +471,7 @@ export default function DashboardScreen() {
             {actions.length > 0 ? (
               <Reveal delay={motion.stagger * 3}>
                 <View style={styles.section}>
-                  <View style={styles.sectionHeading}>
-                    <View>
-                      <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                        Get things done
-                      </Text>
-                      <Text style={[typeScale.section, { color: colors.text }]}>Quick actions</Text>
-                    </View>
-                  </View>
+                  <SectionHead title="Quick actions" />
                   <View style={styles.actionGrid}>
                     {actions.map((item) => (
                       <ActionTile key={item.key} item={item} />
@@ -482,25 +483,15 @@ export default function DashboardScreen() {
 
             <Reveal delay={motion.stagger * 4}>
               <View style={styles.section}>
-                <View style={styles.sectionHeading}>
-                  <View>
-                    <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>
-                      Latest activity
-                    </Text>
-                    <Text style={[typeScale.section, { color: colors.text }]}>Recent invoices</Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push('/invoices')}
-                    hitSlop={10}
-                  >
-                    <Text style={[styles.link, { color: colors.neonText }]}>View all</Text>
-                  </Pressable>
-                </View>
+                <SectionHead
+                  title="Recent invoices"
+                  actionLabel="View all"
+                  onAction={() => router.push('/invoices')}
+                />
                 {recent.length > 0 ? (
                   <View
                     style={[
-                      styles.recentList,
+                      styles.listCard,
                       { backgroundColor: colors.surface, borderColor: colors.border },
                     ]}
                   >
@@ -562,26 +553,33 @@ export default function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  // The page gutter: every card, section title and list sits inside it, so
+  // nothing touches the screen edges.
   content: {
-    paddingTop: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xxl + spacing.xl,
-    gap: spacing.xl,
+    paddingHorizontal: spacing.gutter,
+    gap: spacing.xl + spacing.xs,
   },
   section: {
     gap: spacing.md,
   },
-  sectionHeading: {
+  sectionHead: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
+    minHeight: 26,
   },
-  headingCopy: {
+  sectionTitle: {
+    ...typeScale.section,
     flex: 1,
-    gap: spacing.xs,
   },
   link: {
     ...typeScale.small,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   helper: {
     ...typeScale.small,
@@ -589,8 +587,6 @@ const styles = StyleSheet.create({
   },
   currencyRow: {
     gap: spacing.sm,
-    paddingTop: spacing.xs,
-    paddingRight: spacing.sm,
   },
   currencyChip: {
     borderRadius: radius.pill,
@@ -602,46 +598,40 @@ const styles = StyleSheet.create({
     ...typeScale.tiny,
     letterSpacing: 0.6,
   },
-  attentionRow: {
+  listCard: {
     borderWidth: 1,
     borderRadius: radius.card,
-    padding: spacing.md,
+    paddingHorizontal: spacing.lg,
+    overflow: 'hidden',
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+  },
+  attentionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
+    paddingVertical: spacing.md + 2,
   },
   attentionMain: {
     flex: 1,
-    gap: spacing.xs,
-  },
-  attentionTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: 3,
   },
   attentionClient: {
     ...typeScale.bodyStrong,
-    flex: 1,
-  },
-  statusTag: {
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-  },
-  statusTagText: {
-    ...typeScale.tiny,
-    fontSize: 10,
   },
   attentionMeta: {
     ...typeScale.tiny,
     fontFamily: 'Inter_400Regular',
   },
   attentionAmount: {
-    ...typeScale.bodyStrong,
+    ...typeScale.moneySmall,
+    fontSize: 18,
+    lineHeight: 24,
+    marginTop: 2,
   },
   remindButton: {
-    minHeight: 38,
+    minHeight: 34,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -655,20 +645,18 @@ const styles = StyleSheet.create({
   actionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   actionHost: {
-    width: '48%',
+    width: '47%',
     flexGrow: 1,
-    minWidth: '45%',
   },
   actionTile: {
-    minHeight: 94,
+    minHeight: 122,
     borderWidth: 1,
     borderRadius: radius.card,
-    padding: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: spacing.md + 2,
+    justifyContent: 'flex-start',
     gap: spacing.sm,
   },
   actionIcon: {
@@ -677,31 +665,24 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  actionCopy: {
-    flex: 1,
-    gap: 3,
+    marginBottom: spacing.xs,
   },
   actionLabel: {
-    ...typeScale.small,
-    fontSize: 12,
+    ...typeScale.bodyStrong,
+    fontSize: 14,
+    lineHeight: 19,
   },
   actionDescription: {
     ...typeScale.tiny,
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 15,
     fontFamily: 'Inter_400Regular',
   },
-  recentList: {
-    borderWidth: 1,
-    borderRadius: radius.card,
-    paddingHorizontal: spacing.md,
-  },
   recentRow: {
-    minHeight: 70,
+    minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
     paddingVertical: spacing.md,
   },
   recentCopy: {
@@ -717,40 +698,42 @@ const styles = StyleSheet.create({
   },
   recentRight: {
     alignItems: 'flex-end',
-    gap: spacing.xs,
-    maxWidth: '38%',
+    justifyContent: 'center',
+    gap: 5,
+    flexShrink: 0,
   },
   recentAmount: {
-    ...typeScale.small,
-    fontSize: 12,
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
+    ...typeScale.bodyStrong,
+    fontVariant: ['tabular-nums'],
   },
   clearState: {
     borderWidth: 1,
     borderRadius: radius.card,
-    padding: spacing.md,
+    padding: spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
   },
   clearIcon: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  clearCopy: {
+    flex: 1,
+    gap: 3,
   },
   clearTitle: {
     ...typeScale.bodyStrong,
   },
   firstRunNote: {
     borderRadius: radius.card,
-    padding: spacing.md,
+    padding: spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   firstRunText: {
     ...typeScale.small,

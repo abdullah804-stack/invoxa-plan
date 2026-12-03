@@ -3,18 +3,16 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Card } from '../../components/Card';
 import { Money } from '../../components/Money';
-import { ProgressRing } from '../../components/ProgressRing';
 import { StatTile } from '../../components/StatTile';
 import { spacing, typeScale } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { CurrencySummary } from '../../api/types';
 
 /**
- * The one number that matters: what is still owed. It counts up on load, and
- * the ring shows how much of everything billed has come in. Billed, Paid and
- * Overdue sit underneath in one row; the weekly digest is the next page of the
- * same carousel, and `footer` holds the currency switch when there is more than
- * one.
+ * The one number that matters: what is still owed, at hero size, under a slim
+ * track that shows how much of everything billed has come in. Billed, Paid and
+ * Overdue sit underneath as one calm row, and `footer` holds the currency
+ * switch when the business bills in more than one.
  */
 export function MoneyHero({
   summary,
@@ -28,32 +26,46 @@ export function MoneyHero({
   const { colors } = useTheme();
   const share = summary.billed > 0 ? Math.min(1, summary.paid / summary.billed) : 0;
   const percent = Math.round(share * 100);
+  const fillWidth = `${summary.billed > 0 ? Math.max(2, percent) : 0}%` as `${number}%`;
 
   return (
-    <Card hero style={styles.card}>
-      <View style={styles.top}>
-        <View style={styles.topText}>
-          <Text style={[typeScale.eyebrow, { color: colors.inverseMuted }]}>
-            Outstanding · {summary.currency}
-          </Text>
-          <Money
-            amount={summary.outstanding}
-            currency={summary.currency}
-            size="hero"
-            tone="inverse"
-            animate
-            language={language}
-          />
+    <Card hero padded={false} watermark={false}>
+      <View style={styles.body}>
+        <Text style={[typeScale.eyebrow, { color: colors.inverseMuted }]}>
+          Outstanding · {summary.currency}
+        </Text>
+        <Money
+          amount={summary.outstanding}
+          currency={summary.currency}
+          size="hero"
+          tone="inverse"
+          animate
+          language={language}
+        />
+
+        <View style={styles.progress}>
+          <View style={[styles.track, { backgroundColor: colors.inverseBorder }]}>
+            <View style={[styles.trackFill, { width: fillWidth, backgroundColor: colors.neon }]} />
+          </View>
+          <View style={styles.progressRow}>
+            <Text
+              style={[styles.progressText, { color: colors.inverseMuted }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {percent}% collected
+            </Text>
+            <Text
+              style={[styles.progressText, { color: colors.inverseMuted }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              of {formatMoney(summary.billed, summary.currency, language)}
+            </Text>
+          </View>
         </View>
-        <ProgressRing
-          progress={share}
-          size={72}
-          stroke={3}
-          label={`${percent}% of everything billed has been collected`}
-        >
-          <Text style={[styles.ringValue, { color: colors.onInverse }]}>{percent}%</Text>
-          <Text style={[styles.ringLabel, { color: colors.inverseMuted }]}>in</Text>
-        </ProgressRing>
       </View>
 
       <View style={[styles.stats, { borderTopColor: colors.inverseBorder }]}>
@@ -74,38 +86,51 @@ export function MoneyHero({
         />
       </View>
 
-      {footer}
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    padding: spacing.gutter,
-  },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  topText: {
-    flex: 1,
+  body: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.lg,
     gap: spacing.xs,
   },
-  ringValue: {
-    ...typeScale.bodyStrong,
+  progress: {
+    marginTop: spacing.md,
+    gap: spacing.sm,
   },
-  ringLabel: {
+  track: {
+    height: 3,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  trackFill: {
+    height: 3,
+    borderRadius: 3,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  progressText: {
     ...typeScale.tiny,
-    letterSpacing: 0.4,
+    fontFamily: 'Inter_500Medium',
+    letterSpacing: 0.1,
   },
   stats: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: spacing.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.lg,
   },
 });
