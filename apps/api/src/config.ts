@@ -102,6 +102,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
+  // Render exposes the service's own public origin, so Google sign-in works
+  // there without anyone remembering to set PUBLIC_API_URL by hand.
+  const publicApiUrl = optional(env, 'PUBLIC_API_URL') ?? optional(env, 'RENDER_EXTERNAL_URL');
+
   const geminiApiKey = optional(env, 'GEMINI_API_KEY');
   const deepseekApiKey = optional(env, 'DEEPSEEK_API_KEY');
   const groqApiKey = optional(env, 'GROQ_API_KEY');
@@ -137,7 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     ...(optional(env, 'GOOGLE_CLIENT_SECRET')
       ? { googleClientSecret: optional(env, 'GOOGLE_CLIENT_SECRET') }
       : {}),
-    ...(optional(env, 'PUBLIC_API_URL') ? { publicApiUrl: optional(env, 'PUBLIC_API_URL') } : {}),
+    ...(publicApiUrl ? { publicApiUrl } : {}),
     aiDailyLimit: intFromEnv(env, 'AI_DAILY_LIMIT', 30),
     aiProvider,
     ...(geminiApiKey ? { geminiApiKey } : {}),

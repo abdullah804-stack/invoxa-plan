@@ -27,6 +27,16 @@ services:
       # The deployed web origin(s), comma separated, https only.
       - key: CORS_ORIGINS
         sync: false
+      # This service's own public origin, no /api/v1 on the end. Google sign-in
+      # stays off while it is empty, and the callback URL is built from it.
+      - key: PUBLIC_API_URL
+        sync: false
+      # "Continue with Google". The authorised redirect URI in Google Cloud
+      # Console must be exactly <PUBLIC_API_URL>/api/v1/auth/google/callback.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       # Optional: without it the AI screens say it is not set up.
       - key: GEMINI_API_KEY
         sync: false

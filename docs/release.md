@@ -57,6 +57,12 @@ The free cluster pauses after 30 days without connections. Opening the app count
    - `CORS_ORIGINS` — the Netlify URL from step 3, https only. Until the web site exists, set the
      eventual URL or leave it empty and add it later (an empty value blocks every cross-origin
      browser call, which is safe).
+   - `PUBLIC_API_URL` — this service's own origin, with no `/api/v1` on the end, e.g.
+     `https://invoxa-api-t3yj.onrender.com`. Render fills it in from `RENDER_EXTERNAL_URL` when it
+     is left blank, so normally it can stay empty.
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` — optional. With them the app's "Continue with
+     Google" button works; the authorised redirect URI in Google Cloud Console must be exactly
+     `<PUBLIC_API_URL>/api/v1/auth/google/callback`.
    - `GEMINI_API_KEY` — optional.
 3. Apply. Render builds with `npm ci && npm run build:shared && npm run build --workspace
 @invoxa/api`, starts `node dist/server.js`, and checks `GET /api/v1/health`.
