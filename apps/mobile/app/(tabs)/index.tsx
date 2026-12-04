@@ -1,10 +1,19 @@
-import { can, formatDate, formatMoney } from '@invoxa/shared';
+import { can, formatMoney } from '@invoxa/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CurrencySummary, DocumentRecord, ReminderItem } from '../../src/api/types';
-import { useProfile, useReminders, useRunRecurring, useSummary } from '../../src/api/hooks';
+import {
+  useCashFlow,
+  useClients,
+  useDocumentPages,
+  useProfile,
+  useReminders,
+  useRunRecurring,
+  useSalesByClient,
+  useSummary,
+} from '../../src/api/hooks';
 import { useSession } from '../../src/auth/SessionProvider';
 import { Avatar } from '../../src/components/Avatar';
 import { Money } from '../../src/components/Money';
@@ -17,6 +26,11 @@ import { SkeletonHome } from '../../src/components/Skeleton';
 import { StatusPill } from '../../src/components/StatusPill';
 import { HomeHeader } from '../../src/features/home/HomeHeader';
 import { MoneyHero } from '../../src/features/home/MoneyHero';
+import { NextActionCard, type NextAction } from '../../src/features/home/NextAction';
+import { ThisMonth } from '../../src/features/home/ThisMonth';
+import { AddFirstClient, TopClients, type TopClient } from '../../src/features/home/TopClients';
+import { monthKeyOf, shiftMonthKey, shortDate } from '../../src/features/home/dates';
+import { useMonthlyGoal } from '../../src/features/home/useMonthlyGoal';
 import { errorMessage } from '../../src/lib/errors';
 import { longDate } from '../../src/lib/labels';
 import { fonts, motion, radius, spacing, typeScale } from '../../src/theme/tokens';
@@ -46,14 +60,6 @@ function greeting(): string {
   if (hour < 12) return 'Good morning';
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
-}
-
-function daysPhrase(days: number): string {
-  if (days < -1) return `${Math.abs(days)} days overdue`;
-  if (days === -1) return '1 day overdue';
-  if (days === 0) return 'Due today';
-  if (days === 1) return 'Due tomorrow';
-  return `Due in ${days} days`;
 }
 
 function emptyCurrency(currency: string): CurrencySummary {
@@ -93,122 +99,90 @@ function SectionHead({
 }
 
 /**
- * The single most urgent thing on the books, as a person rather than a row in
- * a report: the client, why it matters, what it is worth, and the one action
- * that moves it. Everything else waits behind "see more".
+ * One compact invoice row: who, which invoice and when, then the amount with
+ * its status underneath. Every row puts the same things in the same columns, so
+ * the amounts read down the page as one column.
  */
-function FocusCard({
-  item,
-  more,
-  language,
-  canRemind,
-  onOpen,
-  onRemind,
-  onSeeAll,
-}: {
-  item: ReminderItem;
-  more: number;
-  language: string;
-  canRemind: boolean;
-  onOpen: () => void;
-  onRemind: () => void;
-  onSeeAll: () => void;
-}) {
-  const { colors } = useTheme();
-  const overdue = item.daysUntilDue < 0;
-
-  return (
-    <View style={[styles.focus, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <View style={styles.focusHead}>
-        <Text style={[typeScale.eyebrow, { color: colors.textMuted }]}>Needs a nudge</Text>
-        <Text style={[styles.focusCount, { color: overdue ? colors.danger : colors.warning }]}>
-          {overdue ? 'Overdue' : 'Due soon'}
-        </Text>
-      </View>
-
-      <PressableScale onPress={onOpen} scaleTo={0.99} style={styles.focusMain}>
-        <Avatar name={item.clientName ?? 'Client'} size={44} />
-        <View style={styles.focusCopy}>
-          <Text style={[styles.focusClient, { color: colors.text }]} numberOfLines={1}>
-            {item.clientName ?? 'Client'}
-          </Text>
-          <Text style={[styles.focusMeta, { color: colors.textMuted }]} numberOfLines={1}>
-            {item.number ?? 'Invoice'} ·{' '}
-            <Text style={{ color: overdue ? colors.danger : colors.textMuted }}>
-              {daysPhrase(item.daysUntilDue)}
-            </Text>
-          </Text>
-        </View>
-        <Money
-          amount={item.balance}
-          currency={item.currency}
-          size="md"
-          language={language}
-          numberOfLines={1}
-        />
-      </PressableScale>
-
-      <View style={[styles.focusActions, { borderTopColor: colors.border }]}>
-        {canRemind ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Prepare a reminder for ${item.clientName ?? 'client'}`}
-            onPress={onRemind}
-            style={({ pressed }) => [
-              styles.focusPrimary,
-              { backgroundColor: colors.neon, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.onNeon} />
-            <Text style={[styles.focusPrimaryText, { color: colors.onNeon }]}>Remind</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            more > 0 ? `See ${more} more unpaid invoices` : 'See all unpaid invoices'
-          }
-          onPress={onSeeAll}
-          hitSlop={8}
-          style={({ pressed }) => [styles.focusLink, pressed ? styles.pressed : null]}
-        >
-          <Text style={[styles.link, { color: colors.neonText }]} numberOfLines={1}>
-            {more > 0 ? `${more} more unpaid` : 'All unpaid'}
-          </Text>
-          <Ionicons name="arrow-forward" size={13} color={colors.neonText} />
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 function RecentInvoiceRow({
   document,
   language,
+  duplicate,
   onPress,
+  onAddClient,
 }: {
   document: DocumentRecord;
   language: string;
+  /** A later draft with the same client and total as one above it. */
+  duplicate: boolean;
   onPress: () => void;
+  onAddClient: () => void;
 }) {
   const { colors } = useTheme();
+  const draft = document.status === 'draft';
+  const meta = draft
+    ? 'Draft · edit to send'
+    : `${document.number ?? 'No number'} · ${
+        document.dueDate ? `Due ${shortDate(document.dueDate)}` : 'No due date'
+      }`;
+
   return (
-    <PressableScale onPress={onPress} scaleTo={0.99} style={styles.recentRow}>
-      <Avatar name={document.clientName ?? 'No client'} size={30} />
-      <View style={styles.recentCopy}>
-        <Text style={[styles.recentClient, { color: colors.text }]} numberOfLines={1}>
-          {document.clientName ?? 'No client'}
+    <PressableScale
+      onPress={onPress}
+      scaleTo={0.99}
+      accessibilityRole="button"
+      accessibilityLabel={`${document.clientName ?? 'No client'}, ${meta}, ${formatMoney(
+        document.totals.total,
+        document.currency,
+        language,
+      )}`}
+      style={styles.row}
+    >
+      <Avatar name={document.clientName ?? 'No client'} size={34} />
+      <View style={styles.rowCopy}>
+        <View style={styles.rowNameLine}>
+          <Text
+            style={[
+              styles.rowClient,
+              { color: document.clientName ? colors.text : colors.textMuted },
+            ]}
+            numberOfLines={1}
+          >
+            {document.clientName ?? 'No client yet'}
+          </Text>
+          {document.clientName ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add a client to this invoice"
+              onPress={onAddClient}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.addChip,
+                { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.addChipText, { color: colors.neonText }]}>Add client</Text>
+            </Pressable>
+          )}
+        </View>
+        <Text style={[styles.rowMeta, { color: colors.textMuted }]} numberOfLines={1}>
+          {meta}
         </Text>
-        <Text style={[styles.recentMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {document.number ?? 'Draft'}
-          {document.dueDate ? ` · Due ${formatDate(document.dueDate)}` : ' · No due date'}
-        </Text>
+        {duplicate ? (
+          <Text style={[styles.rowFlag, { color: colors.warning }]}>Possible duplicate</Text>
+        ) : null}
       </View>
-      <View style={styles.recentRight}>
-        <Text style={[styles.recentAmount, { color: colors.text }]} numberOfLines={1}>
-          {formatMoney(document.totals.total, document.currency, language)}
-        </Text>
-        <StatusPill status={document.shownStatus} />
+      <View style={styles.rowRight}>
+        <Money
+          amount={document.totals.total}
+          currency={document.currency}
+          size="sm"
+          language={language}
+          numberOfLines={1}
+          style={styles.rowAmount}
+        />
+        <View style={styles.pillWrap}>
+          <StatusPill status={document.shownStatus} />
+        </View>
       </View>
     </PressableScale>
   );
@@ -227,6 +201,10 @@ export default function DashboardScreen() {
   const reminders = useReminders();
   const profile = useProfile();
   const runRecurring = useRunRecurring();
+  const cashFlow = useCashFlow({});
+  const sales = useSalesByClient({});
+  const clients = useClients({ limit: 50 });
+  const invoicePage = useDocumentPages({ docType: 'invoice', sort: 'newest', limit: 60 });
   const ranRecurring = useRef(false);
   const [reminderTarget, setReminderTarget] = useState<ReminderTarget | null>(null);
   const [currencyCode, setCurrencyCode] = useState<string | null>(null);
@@ -257,14 +235,113 @@ export default function DashboardScreen() {
     currencies[0] ??
     emptyCurrency(profile.data?.business.currency ?? 'USD');
 
-  const attentionItems = useMemo(
-    () =>
-      [...(reminders.data?.overdue ?? []), ...(reminders.data?.dueSoon ?? [])].sort(
-        (a, b) => b.priority - a.priority,
-      ),
-    [reminders.data],
+  const monthlyGoal = useMonthlyGoal(activeBusinessId, hero.currency);
+  const goal = monthlyGoal.ready ? monthlyGoal.goal : null;
+
+  const recent = useMemo(() => data?.recent ?? [], [data]);
+
+  /** The most useful thing to do now, in the order the books need it. */
+  const nextAction = useMemo<NextAction>(() => {
+    const overdue = reminders.data?.overdue ?? [];
+    // A currency filter here would let another currency's overdue invoice read
+    // as "up to date", so the first overdue one picks the currency instead.
+    const overdueCurrency = overdue[0]?.currency;
+    const overdueInCurrency = overdue.filter((item) => item.currency === overdueCurrency);
+    const amount = overdueInCurrency.reduce((sum, item) => sum + item.balance, 0);
+    if (overdue[0] && amount > 0) {
+      return {
+        kind: 'overdue',
+        item: overdue[0],
+        count: overdueInCurrency.length,
+        amount,
+      };
+    }
+
+    const dueSoon = (reminders.data?.dueSoon ?? [])
+      .filter((item) => item.daysUntilDue >= 0 && item.daysUntilDue <= 7)
+      .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+    if (dueSoon[0]) return { kind: 'due', item: dueSoon[0] };
+
+    const drafts = counts?.draft ?? 0;
+    if (drafts > 0) return { kind: 'drafts', count: drafts };
+
+    return { kind: 'clear' };
+  }, [reminders.data, counts]);
+
+  /** Drafts that repeat an earlier draft's client and total, flagged, never deleted. */
+  const duplicateIds = useMemo(() => {
+    const seen = new Set<string>();
+    const flagged = new Set<string>();
+    for (const document of recent) {
+      if (document.status !== 'draft' || !document.clientName) continue;
+      const key = `${document.clientName}|${document.currency}|${document.totals.total}`;
+      if (seen.has(key)) flagged.add(document.id);
+      else seen.add(key);
+    }
+    return flagged;
+  }, [recent]);
+
+  /** This month's money, from the same report the Reports screen reads. */
+  const cash = cashFlow.data?.currencies.find((entry) => entry.currency === hero.currency);
+  const monthKey = data?.today ? monthKeyOf(data.today) : null;
+  const collected = monthKey
+    ? (cash?.months.find((entry) => entry.month === monthKey)?.collected ?? 0)
+    : 0;
+  const previous = monthKey
+    ? (cash?.months.find((entry) => entry.month === shiftMonthKey(monthKey, -1))?.collected ?? 0)
+    : 0;
+  const averageDays = cash?.averageDaysToPay ?? null;
+  const showAverage = (counts?.paid ?? 0) >= 3;
+
+  const invoices = useMemo(
+    () => invoicePage.data?.pages.flatMap((page) => page.documents) ?? [],
+    [invoicePage.data],
   );
-  const focus = attentionItems[0];
+  const sentThisMonthDocs = useMemo(() => {
+    if (!monthKey) return [];
+    return invoices.filter(
+      (document) =>
+        document.issueDate &&
+        monthKeyOf(document.issueDate) === monthKey &&
+        document.status !== 'draft' &&
+        document.status !== 'void',
+    );
+  }, [invoices, monthKey]);
+  const sentThisMonth = sentThisMonthDocs.length;
+  const sentCapped =
+    invoicePage.hasNextPage === true &&
+    invoices.length > 0 &&
+    sentThisMonthDocs.length === invoices.length;
+
+  /** Up to four clients by what they still owe, or by what they have paid. */
+  const clientCards = useMemo<TopClient[]>(() => {
+    const best = new Map<string, TopClient>();
+    for (const row of sales.data?.rows ?? []) {
+      if (!row.clientId) continue;
+      const current = best.get(row.clientId);
+      const preferred = row.currency === hero.currency;
+      if (current && (!preferred || current.currency === hero.currency)) continue;
+      best.set(row.clientId, {
+        id: row.clientId,
+        name: row.clientName,
+        currency: row.currency,
+        amount: row.outstanding > 0 ? row.outstanding : row.paid,
+        kind: row.outstanding > 0 ? 'outstanding' : 'paid',
+      });
+    }
+    return [...best.values()]
+      .filter((client) => client.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 4);
+  }, [sales.data, hero.currency]);
+  const clientCount = clients.data?.clients.length ?? 0;
+
+  const milestone =
+    sentThisMonth >= 3
+      ? `${sentThisMonth} invoices sent this month`
+      : counts?.paid === 1
+        ? 'First invoice paid'
+        : null;
 
   const askReminder = (item: ReminderItem) => {
     setReminderTarget({
@@ -301,7 +378,6 @@ export default function DashboardScreen() {
       : []),
   ];
 
-  const recent = (data?.recent ?? []).slice(0, 4);
   const currencyFooter =
     currencies.length > 1 ? (
       <ScrollView
@@ -351,6 +427,12 @@ export default function DashboardScreen() {
     else router.push('/business');
   };
 
+  const showThisMonth =
+    cashFlow.isSuccess &&
+    (collected > 0 || previous > 0 || sentThisMonth > 0 || (goal !== null && goal > 0));
+  const showClientPrompt = clients.isSuccess && clientCount === 0;
+  const showClientRow = clientCards.length >= 2;
+
   return (
     <Screen edges={['top', 'left', 'right']} glow>
       <ScrollView
@@ -358,26 +440,36 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={summary.isRefetching || reminders.isRefetching}
+            refreshing={summary.isRefetching || reminders.isRefetching || cashFlow.isRefetching}
             onRefresh={() => {
               void summary.refetch();
               void reminders.refetch();
+              void cashFlow.refetch();
+              void sales.refetch();
+              void invoicePage.refetch();
             }}
             tintColor={colors.neon}
             colors={[colors.neon]}
           />
         }
       >
-        <HomeHeader
-          greeting={`${greeting()},`}
-          firstName={firstName}
-          businessName={businessName}
-          logoUri={profile.data?.logo?.dataUrl}
-          dateLabel={longDate(data?.today)}
-          onAvatarPress={openBusiness}
-          onAsk={() => router.push('/ask')}
-          canAsk={canAi}
-        />
+        <View>
+          <HomeHeader
+            greeting={`${greeting()},`}
+            firstName={firstName}
+            businessName={businessName}
+            logoUri={profile.data?.logo?.dataUrl}
+            dateLabel={longDate(data?.today)}
+            onAvatarPress={openBusiness}
+            onAsk={() => router.push('/ask')}
+            canAsk={canAi}
+          />
+          {milestone ? (
+            <Text style={[styles.milestone, { color: colors.neonText }]} numberOfLines={1}>
+              {milestone}
+            </Text>
+          ) : null}
+        </View>
 
         {summary.isLoading ? (
           <SkeletonHome />
@@ -407,38 +499,20 @@ export default function DashboardScreen() {
               </View>
             </Reveal>
 
-            <Reveal delay={motion.stagger * 2}>
-              {focus ? (
-                <FocusCard
-                  item={focus}
-                  more={attentionItems.length - 1}
+            {reminders.data ? (
+              <Reveal delay={motion.stagger * 2}>
+                <NextActionCard
+                  action={nextAction}
                   language={language}
                   canRemind={canRemind}
-                  onOpen={() => router.push(`/document/${focus.id}`)}
-                  onRemind={() => askReminder(focus)}
-                  onSeeAll={() => router.push('/invoices?filter=unpaid')}
+                  comingUp={data?.dueSoon ?? []}
+                  onOpen={(id) => router.push(`/document/${id}`)}
+                  onRemind={askReminder}
+                  onUnpaid={() => router.push('/invoices')}
+                  onReview={() => router.push('/invoices')}
                 />
-              ) : (
-                <View
-                  style={[
-                    styles.clearState,
-                    { borderColor: colors.border, backgroundColor: colors.surface },
-                  ]}
-                >
-                  <View style={[styles.clearIcon, { backgroundColor: colors.neonSoft }]}>
-                    <Ionicons name="checkmark" size={18} color={colors.neonText} />
-                  </View>
-                  <View style={styles.clearCopy}>
-                    <Text style={[styles.clearTitle, { color: colors.text }]}>
-                      You're up to date
-                    </Text>
-                    <Text style={[styles.helper, { color: colors.textMuted }]}>
-                      Nothing is overdue. Your next invoice will show up here.
-                    </Text>
-                  </View>
-                </View>
-              )}
-            </Reveal>
+              </Reveal>
+            ) : null}
 
             {(canCreate || canAi) && (
               <Reveal delay={motion.stagger * 3}>
@@ -519,8 +593,8 @@ export default function DashboardScreen() {
               <View style={styles.section}>
                 <SectionHead
                   title="Recent invoices"
-                  actionLabel="View all"
-                  onAction={() => router.push('/invoices')}
+                  actionLabel={recent.length > 0 ? 'View all' : undefined}
+                  onAction={recent.length > 0 ? () => router.push('/invoices') : undefined}
                 />
                 {recent.length > 0 ? (
                   <View
@@ -537,10 +611,24 @@ export default function DashboardScreen() {
                         <RecentInvoiceRow
                           document={document}
                           language={language}
+                          duplicate={duplicateIds.has(document.id)}
                           onPress={() => router.push(`/document/${document.id}`)}
+                          onAddClient={() => router.push('/client/new')}
                         />
                       </View>
                     ))}
+                    <View style={[styles.separator, { backgroundColor: colors.border }]} />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="View all invoices"
+                      onPress={() => router.push('/invoices')}
+                      style={({ pressed }) => [styles.viewAll, pressed ? styles.pressed : null]}
+                    >
+                      <Text style={[styles.link, { color: colors.neonText }]}>
+                        View all invoices
+                      </Text>
+                      <Ionicons name="arrow-forward" size={14} color={colors.neonText} />
+                    </Pressable>
                   </View>
                 ) : (
                   <EmptyState
@@ -555,6 +643,47 @@ export default function DashboardScreen() {
                 )}
               </View>
             </Reveal>
+
+            {showThisMonth ? (
+              <Reveal delay={motion.stagger * 5}>
+                <View style={styles.section}>
+                  <SectionHead title="This month" />
+                  <ThisMonth
+                    currency={hero.currency}
+                    collected={collected}
+                    previous={previous}
+                    sentCount={sentThisMonth}
+                    sentCapped={sentCapped}
+                    averageDays={averageDays}
+                    showAverage={showAverage}
+                    goal={goal}
+                    onSetGoal={monthlyGoal.save}
+                    language={language}
+                  />
+                </View>
+              </Reveal>
+            ) : null}
+
+            {showClientPrompt || showClientRow ? (
+              <Reveal delay={motion.stagger * 6}>
+                <View style={styles.section}>
+                  <SectionHead
+                    title="Top clients"
+                    actionLabel="All clients"
+                    onAction={() => router.push('/clients')}
+                  />
+                  {showClientRow ? (
+                    <TopClients
+                      clients={clientCards}
+                      language={language}
+                      onOpen={(id) => router.push(`/client/${id}`)}
+                    />
+                  ) : (
+                    <AddFirstClient onPress={() => router.push('/client/new')} />
+                  )}
+                </View>
+              </Reveal>
+            ) : null}
 
             {firstRun ? (
               <View style={[styles.firstRunNote, { backgroundColor: colors.neonSoft }]}>
@@ -590,7 +719,7 @@ const styles = StyleSheet.create({
   // One page gutter: every card, section title and list sits inside it.
   content: {
     paddingTop: spacing.md,
-    paddingBottom: spacing.xxl + spacing.xl,
+    paddingBottom: spacing.xxl + spacing.md,
     paddingHorizontal: spacing.gutter,
     gap: spacing.xl + spacing.xs,
   },
@@ -618,6 +747,10 @@ const styles = StyleSheet.create({
     ...typeScale.small,
     lineHeight: 18,
   },
+  milestone: {
+    ...typeScale.small,
+    marginTop: spacing.sm,
+  },
   currencyRow: {
     gap: spacing.sm,
   },
@@ -631,69 +764,6 @@ const styles = StyleSheet.create({
     ...typeScale.tiny,
     letterSpacing: 0.6,
   },
-  focus: {
-    borderWidth: 1,
-    borderRadius: radius.card,
-    overflow: 'hidden',
-  },
-  focusHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  focusCount: {
-    ...typeScale.tiny,
-    letterSpacing: 0.3,
-  },
-  focusMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  focusCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  focusClient: {
-    ...typeScale.section,
-  },
-  focusMeta: {
-    ...typeScale.tiny,
-    fontFamily: 'Inter_400Regular',
-  },
-  focusActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  focusPrimary: {
-    minHeight: 36,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  focusPrimaryText: {
-    ...typeScale.small,
-    fontFamily: fonts.bodySemibold,
-  },
-  focusLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexShrink: 1,
-  },
   listCard: {
     borderWidth: 1,
     borderRadius: radius.card,
@@ -702,6 +772,68 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
+  },
+  row: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  rowCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  rowNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 22,
+  },
+  rowClient: {
+    ...typeScale.bodyStrong,
+    flexShrink: 1,
+  },
+  addChip: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
+  addChipText: {
+    ...typeScale.tiny,
+    letterSpacing: 0.2,
+  },
+  rowMeta: {
+    ...typeScale.tiny,
+    fontFamily: 'Inter_400Regular',
+    lineHeight: 16,
+  },
+  rowFlag: {
+    ...typeScale.tiny,
+    fontFamily: 'Inter_400Regular',
+    letterSpacing: 0.2,
+  },
+  // A fixed right column is what makes every amount and pill line up.
+  rowRight: {
+    width: 108,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  rowAmount: {
+    textAlign: 'right',
+  },
+  pillWrap: {
+    alignItems: 'flex-end',
+  },
+  viewAll: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   createRow: {
     flexDirection: 'row',
@@ -765,56 +897,6 @@ const styles = StyleSheet.create({
   utilityText: {
     ...typeScale.small,
     fontSize: 12,
-  },
-  recentRow: {
-    minHeight: 74,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  recentCopy: {
-    flex: 1,
-    gap: 3,
-  },
-  recentClient: {
-    ...typeScale.bodyStrong,
-  },
-  recentMeta: {
-    ...typeScale.tiny,
-    fontFamily: 'Inter_400Regular',
-  },
-  recentRight: {
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 5,
-    flexShrink: 0,
-  },
-  recentAmount: {
-    ...typeScale.bodyStrong,
-    fontVariant: ['tabular-nums'],
-  },
-  clearState: {
-    borderWidth: 1,
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  clearIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearCopy: {
-    flex: 1,
-    gap: 3,
-  },
-  clearTitle: {
-    ...typeScale.bodyStrong,
   },
   firstRunNote: {
     borderRadius: radius.card,
