@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Money } from '../../components/Money';
 import { fonts, radius, spacing, typeScale } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
+import { isMonthPartlyThrough } from './dates';
 
 /**
  * The month in three real numbers: money collected against last month, how many
@@ -21,6 +22,7 @@ export function ThisMonth({
   goal,
   onSetGoal,
   language,
+  today,
 }: {
   currency: string;
   /** Minor units collected so far this month. */
@@ -34,6 +36,8 @@ export function ThisMonth({
   goal: number | null;
   onSetGoal: (amount: number | null) => void;
   language: string;
+  /** The server's today, used to tell a partial month from a finished one. */
+  today?: string | null;
 }) {
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
@@ -42,6 +46,10 @@ export function ThisMonth({
 
   const delta = previous > 0 ? Math.round(((collected - previous) / previous) * 100) : null;
   const up = (delta ?? 0) >= 0;
+  // A month that is still running has not failed to reach last month's total;
+  // it simply has more days left, so a fall reads as "so far", not a decline.
+  const partialMonth = today ? isMonthPartlyThrough(today) : false;
+  const showSoFar = delta !== null && delta < 0 && partialMonth;
   const progress = goal && goal > 0 ? Math.min(1, collected / goal) : 0;
 
   const startEditing = () => {
@@ -76,16 +84,27 @@ export function ThisMonth({
         </View>
         {delta !== null ? (
           <View
-            style={[styles.delta, { backgroundColor: up ? colors.neonSoft : colors.surfaceMuted }]}
+            style={[
+              styles.delta,
+              { backgroundColor: up && !showSoFar ? colors.neonSoft : colors.surfaceMuted },
+            ]}
           >
-            <Ionicons
-              name={up ? 'arrow-up' : 'arrow-down'}
-              size={12}
-              color={up ? colors.neonText : colors.textMuted}
-            />
-            <Text style={[styles.deltaText, { color: up ? colors.neonText : colors.textMuted }]}>
-              {Math.abs(delta)}%
-            </Text>
+            {showSoFar ? (
+              <Text style={[styles.deltaText, { color: colors.textMuted }]}>so far</Text>
+            ) : (
+              <>
+                <Ionicons
+                  name={up ? 'arrow-up' : 'arrow-down'}
+                  size={12}
+                  color={up ? colors.neonText : colors.textMuted}
+                />
+                <Text
+                  style={[styles.deltaText, { color: up ? colors.neonText : colors.textMuted }]}
+                >
+                  {Math.abs(delta)}%
+                </Text>
+              </>
+            )}
           </View>
         ) : null}
       </View>
