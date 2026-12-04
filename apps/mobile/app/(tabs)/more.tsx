@@ -197,9 +197,9 @@ export default function MoreScreen() {
                 <MenuDivider />
                 <MenuRow
                   icon="lock-closed-outline"
-                  title="App lock and privacy"
-                  subtitle="Face or fingerprint, what is stored"
-                  onPress={() => router.push('/more/you')}
+                  title="App lock and biometrics"
+                  subtitle="Face or fingerprint, lock after"
+                  onPress={() => router.push('/more/security')}
                 />
                 <MenuDivider />
                 <MenuRow

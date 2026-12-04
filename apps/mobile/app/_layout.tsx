@@ -129,6 +129,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
               <Stack.Screen name="more/people" />
               <Stack.Screen name="more/data" />
               <Stack.Screen name="more/you" />
+              <Stack.Screen name="more/security" />
               <Stack.Screen name="document/new" />
               <Stack.Screen name="document/ai" />
               <Stack.Screen name="recurring/index" />
