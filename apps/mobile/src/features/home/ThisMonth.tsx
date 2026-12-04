@@ -16,7 +16,6 @@ export function ThisMonth({
   collected,
   previous,
   sentCount,
-  sentCapped,
   averageDays,
   showAverage,
   goal,
@@ -29,8 +28,6 @@ export function ThisMonth({
   /** Minor units collected in the whole of last month. */
   previous: number;
   sentCount: number;
-  /** True when more invoices exist than the loaded page, so the count is a floor. */
-  sentCapped: boolean;
   averageDays: number | null;
   /** Averages are only shown once enough invoices have been settled. */
   showAverage: boolean;
@@ -105,10 +102,7 @@ export function ThisMonth({
 
       <View style={styles.stats}>
         <View style={styles.stat}>
-          <Text style={[styles.statValue, { color: colors.text }]}>
-            {sentCount}
-            {sentCapped ? '+' : ''}
-          </Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>{sentCount}</Text>
           <Text style={[typeScale.tiny, styles.statLabel, { color: colors.textMuted }]}>
             Invoices sent
           </Text>

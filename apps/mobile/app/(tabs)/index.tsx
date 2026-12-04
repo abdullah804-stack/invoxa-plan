@@ -7,7 +7,6 @@ import type { CurrencySummary, DocumentRecord, ReminderItem } from '../../src/ap
 import {
   useCashFlow,
   useClients,
-  useDocumentPages,
   useProfile,
   useReminders,
   useRunRecurring,
@@ -204,7 +203,6 @@ export default function DashboardScreen() {
   const cashFlow = useCashFlow({});
   const sales = useSalesByClient({});
   const clients = useClients({ limit: 50 });
-  const invoicePage = useDocumentPages({ docType: 'invoice', sort: 'newest', limit: 60 });
   const ranRecurring = useRef(false);
   const [reminderTarget, setReminderTarget] = useState<ReminderTarget | null>(null);
   const [currencyCode, setCurrencyCode] = useState<string | null>(null);
@@ -293,25 +291,9 @@ export default function DashboardScreen() {
   const averageDays = cash?.averageDaysToPay ?? null;
   const showAverage = (counts?.paid ?? 0) >= 3;
 
-  const invoices = useMemo(
-    () => invoicePage.data?.pages.flatMap((page) => page.documents) ?? [],
-    [invoicePage.data],
-  );
-  const sentThisMonthDocs = useMemo(() => {
-    if (!monthKey) return [];
-    return invoices.filter(
-      (document) =>
-        document.issueDate &&
-        monthKeyOf(document.issueDate) === monthKey &&
-        document.status !== 'draft' &&
-        document.status !== 'void',
-    );
-  }, [invoices, monthKey]);
-  const sentThisMonth = sentThisMonthDocs.length;
-  const sentCapped =
-    invoicePage.hasNextPage === true &&
-    invoices.length > 0 &&
-    sentThisMonthDocs.length === invoices.length;
+  // The sent count comes from the summary already on this screen, so Home
+  // does not load a page of invoices just to count them.
+  const sentThisMonth = counts?.sent ?? 0;
 
   /** Up to four clients by what they still owe, or by what they have paid. */
   const clientCards = useMemo<TopClient[]>(() => {
@@ -336,12 +318,7 @@ export default function DashboardScreen() {
   }, [sales.data, hero.currency]);
   const clientCount = clients.data?.clients.length ?? 0;
 
-  const milestone =
-    sentThisMonth >= 3
-      ? `${sentThisMonth} invoices sent this month`
-      : counts?.paid === 1
-        ? 'First invoice paid'
-        : null;
+  const milestone = counts?.paid === 1 ? 'First invoice paid' : null;
 
   const askReminder = (item: ReminderItem) => {
     setReminderTarget({
@@ -428,8 +405,7 @@ export default function DashboardScreen() {
   };
 
   const showThisMonth =
-    cashFlow.isSuccess &&
-    (collected > 0 || previous > 0 || sentThisMonth > 0 || (goal !== null && goal > 0));
+    cashFlow.isSuccess && (collected > 0 || previous > 0 || (goal !== null && goal > 0));
   const showClientPrompt = clients.isSuccess && clientCount === 0;
   const showClientRow = clientCards.length >= 2;
 
@@ -446,7 +422,6 @@ export default function DashboardScreen() {
               void reminders.refetch();
               void cashFlow.refetch();
               void sales.refetch();
-              void invoicePage.refetch();
             }}
             tintColor={colors.neon}
             colors={[colors.neon]}
@@ -653,7 +628,6 @@ export default function DashboardScreen() {
                     collected={collected}
                     previous={previous}
                     sentCount={sentThisMonth}
-                    sentCapped={sentCapped}
                     averageDays={averageDays}
                     showAverage={showAverage}
                     goal={goal}
