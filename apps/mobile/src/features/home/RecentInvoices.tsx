@@ -26,6 +26,12 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 /** Width of the next card that peeks in beside the focused one. */
 const PEEK = 40;
 const GAP = spacing.md;
+/**
+ * Every carousel card is this tall. It is set explicitly on the slide, the
+ * card and the list, because a horizontal FlatList inside a vertical
+ * ScrollView, and a flexed card below a Pressable, both fall back to their
+ * content height instead of the height the slide is given.
+ */
 const CARD_HEIGHT = 258;
 
 // Native-driver scroll events need a VirtualizedList-backed component wrapped
@@ -170,7 +176,7 @@ const InvoiceCard = memo(function InvoiceCard({
       scaleTo={0.99}
       accessibilityRole="button"
       accessibilityLabel={`${document.clientName ?? 'No client'}, ${formatMoney(total, document.currency, language)}, ${status}${dueText ? `, ${dueText}` : ''}`}
-      style={fill ? styles.host : styles.hostAuto}
+      style={fill ? styles.hostFill : styles.hostAuto}
     >
       <View
         style={[
@@ -359,6 +365,7 @@ function InvoiceCarousel({
           <View style={{ width: cardWidth, height: CARD_HEIGHT }}>{item.node}</View>
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
+        style={styles.list}
         contentContainerStyle={styles.track_content}
         snapToInterval={interval}
         decelerationRate="fast"
@@ -437,7 +444,7 @@ function ViewAllCard({ onPress }: { onPress: () => void }) {
       scaleTo={0.98}
       accessibilityRole="button"
       accessibilityLabel="View all invoices"
-      style={styles.host}
+      style={styles.hostFill}
     >
       <View
         style={[
@@ -552,8 +559,8 @@ const styles = StyleSheet.create({
   stack: {
     gap: spacing.sm,
   },
-  host: {
-    flex: 1,
+  hostFill: {
+    height: CARD_HEIGHT,
     minWidth: 0,
   },
   hostAuto: {
@@ -567,7 +574,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardFill: {
-    flex: 1,
+    height: CARD_HEIGHT,
+  },
+  list: {
+    height: CARD_HEIGHT,
+    flexGrow: 0,
   },
   top: {
     flexDirection: 'row',
@@ -645,8 +656,9 @@ const styles = StyleSheet.create({
     width: GAP,
   },
   track_content: {
-    paddingLeft: spacing.gutter,
-    // The extra peek on the right lets the last card snap fully into place.
+    // The section already sits inside the page gutter, so the first card lines
+    // up with its title. The extra peek on the right lets the last card snap
+    // fully into place.
     paddingRight: spacing.gutter + PEEK,
   },
   dots: {
@@ -663,7 +675,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   viewAllCard: {
-    flex: 1,
+    height: CARD_HEIGHT,
     borderWidth: 1,
     borderRadius: radius.card,
     alignItems: 'center',
