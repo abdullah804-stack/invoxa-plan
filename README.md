@@ -60,9 +60,27 @@ all live in the same app, per business. Everything runs on free tiers.
 
 ## What it does
 
+**Home**
+
+- A dashboard built from your real data: outstanding, billed, paid and overdue, with a
+  collected-percentage bar.
+- A next-action card: overdue reminders first, then invoices due soon, then unsent drafts.
+- Recent invoices as full-width cards (client, status, amount, due-date line, item summary,
+  one quick action). Three or more become a snapping carousel.
+- "This month": paid this month against last month, invoices sent, and an optional monthly goal.
+- Top clients by what they still owe (or have paid), up to four, laid out to fit the row.
+- Quick actions: New invoice, Describe it (AI), Add expense, Track time.
+
+**Accounts**
+
+- Email and password, or **Continue with Google** (one button: signs in an existing account,
+  or creates one with its first business).
+- Account deletion that removes everything the account solely owns.
+
 **Invoicing**
 
-- Type or **speak** a sentence and get an editable draft (AI is optional; it needs `GEMINI_API_KEY`).
+- Type or **speak** a sentence and get an editable draft. AI is optional: set `GEMINI_API_KEY`,
+  `GROQ_API_KEY` or `DEEPSEEK_API_KEY` on the API. Daily use is capped per user (`AI_DAILY_LIMIT`).
 - Editable, branded PDF invoices with a live preview of exactly what the client receives.
 - Estimates and credit notes alongside invoices, each with its own numbering series.
 - Per-line discounts, saved items, document discounts and three tax modes.
@@ -94,14 +112,14 @@ all live in the same app, per business. Everything runs on free tiers.
 
 ## Tech stack
 
-| Layer      | Choice                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------- |
-| Mobile     | Expo + Expo Router (Android, iOS, web), TypeScript, SecureStore, expo-notifications, PDFs |
-| API        | Fastify, Mongoose/MongoDB, Zod-validated routes, JWT                                      |
-| Shared     | `@invoxa/shared` — Zod schemas, totals, status derivation, numbering, PDF/HTML renderers  |
-| AI         | Gemini for "describe it" drafting and receipt scanning (optional)                         |
-| Tests      | Vitest (shared + API with in-memory MongoDB, mobile unit tests)                           |
-| Everything | One npm-workspaces monorepo, free tiers only — see `docs/limits.md`                       |
+| Layer      | Choice                                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mobile     | Expo + Expo Router (Android, iOS, web), TypeScript, SecureStore, expo-notifications, PDFs                                                                                                                           |
+| API        | Fastify, Mongoose/MongoDB, Zod-validated routes, JWT                                                                                                                                                                |
+| Shared     | `@invoxa/shared` — Zod schemas, totals, status derivation, numbering, PDF/HTML renderers                                                                                                                            |
+| AI         | Gemini, Groq or DeepSeek (whichever has a key; each backs up the others) for drafting, refining, writing, reminders and "Ask"; Gemini for receipt scans; Gemini with Groq Whisper as backup for voice. All optional |
+| Tests      | Vitest (shared + API with in-memory MongoDB, mobile unit tests)                                                                                                                                                     |
+| Everything | One npm-workspaces monorepo, free tiers only — see `docs/limits.md`                                                                                                                                                 |
 
 ## Quick start
 
@@ -111,7 +129,8 @@ cd invoxa-plan
 npm install                                            # install all workspaces
 
 cp apps/api/.env.example apps/api/.env                  # JWT_SECRET: 32+ characters
-cp apps/mobile/.env.example apps/mobile/.env             # EXPO_PUBLIC_API_URL
+# Only to use a local API from a native build:
+# cp apps/mobile/.env.example apps/mobile/.env           # EXPO_PUBLIC_API_URL
 
 npm run hooks                                           # gitleaks + typecheck before commit
 npm run build:shared                                    # packages/shared must exist first
@@ -120,29 +139,60 @@ npm run dev:api                                         # Fastify on :4000
 npm run dev:mobile                                      # Expo — press a / i / w
 ```
 
-- `EXPO_PUBLIC_API_URL` defaults to `http://localhost:4000/api/v1`. On an Android emulator the
-  laptop is `http://10.0.2.2:4000/api/v1`; on a phone on the same Wi-Fi use the laptop's LAN address
-  and add it to `CORS_ORIGINS` on the API.
+- **API address.** Phones and release builds always use the deployed API
+  (`https://invoxa-api-t3yj.onrender.com/api/v1`); a release build refuses to start if the address is
+  `http`, `localhost` or `127.0.0.1`. Only the web build in development falls back to
+  `http://localhost:4000/api/v1`. To point a phone at your own laptop, set `EXPO_PUBLIC_API_URL`
+  in `apps/mobile/.env` (an Android emulator reaches the laptop at `http://10.0.2.2:4000/api/v1`; a
+  real phone needs the laptop's LAN address, added to `CORS_ORIGINS`).
+- **Server check.** The More tab's bottom line shows the build type and the server it is talking to.
+- Requires **Node 22.13+** (Expo 58, React Native 0.88 and Metro need it).
 - The API refuses to start without a `JWT_SECRET` of 32+ characters. Never commit real values.
 - Sign up → three-step brand setup: business details, colour and logo, then a live preview.
 
 ### Build an Android APK
 
 ```bash
-npm run build:preview        # EAS preview profile → installable APK, from the current commit
-npx eas-cli build:list --platform android --limit 1
-npx eas-cli build:download --platform android --id <full-uuid>
+npm install
+npm run build:preview     # EAS preview profile -> installable APK
 ```
 
-`apps/mobile/eas.json` holds the `development`, `preview` (APK) and `production` profiles.
+- Build from a clean checkout of `main` (`git pull`, then `npm install`).
+- `@invoxa/shared` is compiled on the build server automatically (`eas-build-post-install`),
+  because `packages/shared/dist` is not committed.
+- `eas.json` pins Node 22.14.0 and sets `EXPO_PUBLIC_API_URL` for `preview` and `production`.
+- If a build fails, open it on expo.dev and read the **Bundle JavaScript** phase: the real error is in
+  the lines above "exited with non-zero code".
+
 The free tier queues preview builds, so expect a wait before the build starts.
+
+## Google sign-in setup
+
+"Continue with Google" runs on the API (authorisation-code flow), so the client secret never reaches
+the phone. It works once all three settings exist on the API host; until then the button says the
+server has not set up Google sign-in.
+
+| Variable               | Value                                                                |
+| ---------------------- | -------------------------------------------------------------------- |
+| `PUBLIC_API_URL`       | The API's public origin, e.g. `https://invoxa-api-t3yj.onrender.com` |
+| `GOOGLE_CLIENT_ID`     | OAuth client (type: Web application) from Google Cloud Console       |
+| `GOOGLE_CLIENT_SECRET` | The same client's secret                                             |
+
+On Render, `PUBLIC_API_URL` is filled in from `RENDER_EXTERNAL_URL` when it is left blank.
+
+In Google Cloud Console add this **Authorised redirect URI**, exactly:
+`<PUBLIC_API_URL>/api/v1/auth/google/callback`. While the OAuth consent screen is in _Testing_, add
+every account that will sign in as a test user.
+
+Flow: app opens `/auth/google/start` in the browser → Google → API callback → back to the app at
+`invoxa://auth?token=...`. Only the app's own scheme, Expo Go and trusted web origins are accepted as
+return addresses (no open redirect).
 
 ## Commands
 
 ```bash
 npm install          # install workspaces
 npm run typecheck    # build shared, then typecheck every workspace
-npm test             # shared totals, status, numbering and schema tests
 npm run lint         # ESLint
 npm run format       # Prettier (format:check in CI)
 npm test             # shared + API suites (in-memory MongoDB, data under .tmp-test/)
@@ -187,13 +237,16 @@ another business returns 404, never 403.
 
 | Area       | Endpoints                                                                                                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Health     | `GET /health` (no auth, no database call)                                                                                                                                                                              |
+| Health     | `GET /api/v1/health` (no auth, no database call)                                                                                                                                                                       |
 | Auth       | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `DELETE /auth/me`                                                                                                                                           |
+| Google     | `GET /auth/google/start?redirect=...` (redirects to Google), `GET /auth/google/callback` (signs the session and returns to the app with `?token=`)                                                                     |
 | Profile    | `GET /profile`, `PUT /profile`, `PUT`/`DELETE /profile/logo`, `PUT`/`DELETE /profile/signature`, `GET /brand-assets/:id`                                                                                               |
 | Clients    | `GET`/`POST /clients`, `GET`/`PUT`/`DELETE /clients/:id` (detail read includes billed, paid and outstanding per currency)                                                                                              |
 | Documents  | `GET`/`POST /invoices`, `GET`/`PUT`/`DELETE /invoices/:id`, plus `/issue`, `/payments`, `/status`, `/duplicate`, `/convert`, `/apply-credit`                                                                           |
 | Reports    | `GET /reports/summary`, `GET /reports/expenses`, `GET /reports/cash-flow`, `GET /reports/aging`, `GET /reports/by-client`, `GET /reports/tax`, `GET /reports/export/documents.csv`, `GET /reports/export/expenses.csv` |
 | AI         | `POST /ai/draft` (a sentence in, a validated draft out; no document written), `POST /ai/scan-receipt` (photo in, fields out, image discarded)                                                                          |
+| AI (more)  | `POST /ai/transcribe`, `POST /ai/refine`, `POST /ai/write`, `POST /ai/reminder`, `POST /ask`                                                                                                                           |
+| Sync       | `POST /sync/invoices` (offline drafts), `GET /price-memory`                                                                                                                                                            |
 | Reminders  | `GET /reminders` (overdue and due-soon sent invoices inside the business warning window)                                                                                                                               |
 | Recurring  | `GET`/`POST /recurring`, `GET`/`PUT`/`DELETE /recurring/:id`, `POST /recurring/run` (idempotent; job secret or a signed-in user)                                                                                       |
 | Projects   | `GET`/`POST /projects`, `GET`/`PUT`/`DELETE /projects/:id`, `POST /projects/:id/bill`                                                                                                                                  |
@@ -234,6 +287,30 @@ after 60 days without repository activity.
 - A business always keeps at least one owner.
 - No secrets in the repository: only `.env.example` with placeholders.
 - No paid services. See `docs/limits.md` for the verified free-tier limits.
+
+**Security:** rate limits on every route, hashed one-use invite codes, Zod validation on every
+route, MongoDB operator stripping, and auth headers redacted in logs — detail in
+[`docs/hardening.md`](docs/hardening.md).
+
+## Deployment notes
+
+- **Render free plan sleeps** after ~15 minutes without traffic, so the first request after a break
+  can take 30-60 seconds. Ping `/api/v1/health` every 5 minutes (any uptime monitor) or use a paid
+  plan to avoid it. Keep the API and MongoDB in nearby regions.
+- **Environment (API):** `MONGODB_URI`, `JWT_SECRET` (32+ chars), `JOB_SECRET`, `CORS_ORIGINS`,
+  `PUBLIC_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and optionally `GEMINI_API_KEY`,
+  `GROQ_API_KEY` (`GROQ_WHISPER_MODEL` for voice), `DEEPSEEK_API_KEY`, `AI_PROVIDER`, and
+  `AI_DAILY_LIMIT` (default 30).
+- **Common errors**
+  - _Browser opens `localhost` after Continue with Google_ → the installed APK is old or was built
+    before the API-address fix; rebuild from current `main` and check the More tab shows the Render
+    host.
+  - _`Unable to resolve "@invoxa/shared"` on EAS_ → `packages/shared` was not built; use current
+    `main`.
+  - _Render build `TS2339 ... does not exist on type 'ApiConfig'`_ → a new config field is missing in
+    `apps/api/src/config.ts`.
+  - _`Components based on VirtualizedList must be wrapped with Animated.createAnimatedComponent`_ →
+    a list driven by `Animated.event` must use `Animated.createAnimatedComponent(FlatList)`.
 
 ## Release
 
